@@ -503,8 +503,6 @@
   {"fixture": "project/call_pending_values.php", "stdout": "1:2\n12\n14:7\n7:7\n"},
   {"fixture": "project/call_positional_slots.zop", "stdout": "73|41|39\n"},
   {"fixture": "project/call_receive_reentry.zop", "stdout": "5"},
-  {"fixture": "project/call_replaced_argument.zop", "stdout": "7:1"},
-  {"fixture": "project/call_replaced_argument.zop", "inputs": {"constants": {"DUPLICATE_SEND": true}}, "stdout": "7:7"},
   {"fixture": "project/call_return_temporary_reference.zop", "stdout": "8:8\n"},
   {"fixture": "project/call_scoped_symbols.php", "stdout": "7:100::19::1\n:100:\n100:19:6:6:\n"},
   {"fixture": "project/call_strlen_errors.php"},

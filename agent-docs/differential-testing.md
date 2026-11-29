@@ -2,6 +2,8 @@
 
 The [printer and loader tests](extension-testing.md) exercise the full codec corpus. The [semantics suite](../scripts/test_semantics.py) compares executions within the [agreed runtime scope](semantics-scope.md).
 
+Use hand-written `.zop` fixtures when they help isolate opcode patterns Zend's compiler can produce. Introduce a pattern the compiler cannot produce only for a concrete reason, such as exercising an otherwise uncovered spec rule or testing a loader diagnostic. Report each such fixture to the user with its purpose and any difference from Zend. Execution results on these patterns may differ from Zend. [Execution scope](../design-docs/scope.md) · [Audit of existing fixtures](handwritten-opcode-audit.md)
+
 ## Spec executable and differential suite
 
 - `zend-opcodes [--json] [--inputs FILE] [--input KEY=JSON ...] FILE.zop` reads the program from the path and PHP input from process stdin. In normal mode forward program stdout and stderr and return its exit status, including for PHP failures. Non-PHP execution outcomes panic in this mode. Invalid command lines print a diagnostic to stderr and exit 2. A help request (`-h` or `--help`) prints plain text and exits 0.

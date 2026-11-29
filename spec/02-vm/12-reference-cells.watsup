@@ -107,7 +107,7 @@ dec $shared_owner(frame, owner) : bool
 def $shared_owner(frame, owner) = $(owners'.COUNT > 1)
   -- if slotValue_root* = $frame_roots(frame.SLOTS, frame.PENDING, frame.EXTRAARGS) ++ $caller_roots(frame.CALLERS)
   -- if (ITEM _ slotValue_const)* = frame.CONSTANTS
-  -- if owners = $visit_edges(frame, slotValue_root* ++ slotValue_const* ++ frame.DISPLACEDARGS, owner, { SEEN eps, COUNT 0 })
+  -- if owners = $visit_edges(frame, slotValue_root* ++ slotValue_const*, owner, { SEEN eps, COUNT 0 })
   -- if owners' = $retained_edges(frame, 0, owner, owners)
 
 def $shared_array(frame, slotValue) = $shared_owner(frame, TABLE_OWNER (FRESH_ARRAY n))

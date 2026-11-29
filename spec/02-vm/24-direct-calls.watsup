@@ -70,19 +70,11 @@ def $send_by_value(frame, opcode, n) = (n_mode = 0)
   -- if n_mode = $pending_arg_mode(frame, n)
 def $send_by_value(_, _, _) = false -- otherwise
 
-;; Positional SEND writes directly into the designated argument slot. A second
-;; SEND to the same slot leaves the old array or reference owning its edges.
-dec $retain_argument(frame, slotValue) : frame
-def $retain_argument(frame, slotValue) = frame[.DISPLACEDARGS = slotValue :: frame.DISPLACEDARGS]
-  -- if $is_array_value(slotValue) \/ $is_reference(slotValue)
-def $retain_argument(frame, _) = frame -- otherwise
-
 dec $store_argument(frame, nat, slotValue) : transition
 def $store_argument(frame, n, slotValue) =
-  CONTINUE frame'[.PENDING[0] = PENDING_CALL bytes slotValue_args*[[n_param] = slotValue]]
+  CONTINUE frame[.PENDING[0] = PENDING_CALL bytes slotValue_args*[[n_param] = slotValue]]
   -- if n_param = $(n - 1)
   -- if PENDING_CALL bytes slotValue_args* = frame.PENDING[0]
-  -- if frame' = $retain_argument(frame, slotValue_args*[n_param])
 
 ;; SEND_VAL transfers a temporary verbatim. SEND_VAR and SEND_USER copy the
 ;; referent of a variable at the time of the send.
