@@ -1,6 +1,6 @@
 # Compiler reachability of hand-written opcode fixtures
 
-This audit covers the 173 hand-written `.zop` fixtures present at commit `a87705e`. It compared their instructions, operands, literals, cache metadata and control flow with the pinned PHP 8.6 compiler and OPcache. The counts below describe that snapshot. The subsequent review retired 23 of the 63 fixtures whose operation contained a compiler-impossible pattern. Of the original 173, 150 remain. [Retirement decision](handwritten-operation-replacements.md#retired-execution-fixtures) · [Fixture inventory](handwritten-opcode-fixtures.md) · [Compiler pin and profiles](fixture-compilation.md) · [Execution scope](../design-docs/scope.md)
+This audit covers the 173 hand-written `.zop` fixtures present at commit `a87705e`. It compared their instructions, operands, literals, cache metadata and control flow with the pinned PHP 8.6 compiler and OPcache. The counts below describe that snapshot. The project retired 23 listings in the initial review and subsequently replaced `symbol_fetch_temporaries.zop` with compiled PHP. Of the original 173, 149 remain. [Retirement decision](handwritten-operation-replacements.md#retired-execution-fixtures) · [Fixture inventory](handwritten-opcode-fixtures.md) · [Compiler pin and profiles](fixture-compilation.md) · [Execution scope](../design-docs/scope.md)
 
 | Finding | Fixtures |
 | --- | ---: |

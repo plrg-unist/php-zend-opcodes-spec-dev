@@ -441,7 +441,7 @@
   {"fixture": "project/symbol_constant_reference.phpt"},
   {"fixture": "project/symbol_fetch_missing.php"},
   {"fixture": "project/symbol_fetch_names.php"},
-  {"fixture": "project/symbol_fetch_temporaries.zop"},
+  {"fixture": "project/symbol_fetch_temporaries.php", "stdout": "0:a:changed:changed:0\n", "stderr": "", "exit_status": 0},
   {"fixture": "project/symbol_fetch_this_read.php"},
   {"fixture": "project/symbol_fetch_this_unset.php"},
   {"fixture": "project/symbol_fetch_this_write.php"},
