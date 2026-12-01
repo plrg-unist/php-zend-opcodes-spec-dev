@@ -1,5 +1,4 @@
 zend-opcodes
-file "array_compare_server.php"
 main
 body - {
   lines 1 2

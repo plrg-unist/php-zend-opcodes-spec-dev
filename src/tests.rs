@@ -12,7 +12,6 @@ fn validate_unit(arena: &Arena, unit: &Value) -> super::Result<()> {
 }
 
 const BYTES_AND_LITERAL: &str = r#"zend-opcodes
-file "f\xff"
 halt 11
 autoglobal "_ENV"
 main
@@ -30,7 +29,6 @@ end
 "#;
 
 const BRANCH_AND_ARRAY: &str = r#"zend-opcodes
-file "c"
 main
 body - {
   lines 7 9
@@ -49,7 +47,6 @@ end
 "#;
 
 const PROPERTY_AND_ATTRIBUTE: &str = r#"zend-opcodes
-file "d"
 main
 body - {
   lines 1 3
@@ -68,7 +65,6 @@ end
 "#;
 
 const SHARED_ARRAYS: &str = r#"zend-opcodes
-file "s"
 main
 body - {
   lines 1 1
@@ -291,7 +287,7 @@ fn shared_array_graphs_roundtrip_without_expanding_references() {
         ));
     }
     let listing = format!(
-        "zend-opcodes\nfile \"g\"\nmain\nbody - {{\n  lines 1 1\n  frame 0 cache 0\n  size 1 literals 64 children 0\n{}\n  code\n    0: RETURN lit[63] | line=1\n}}\nend\n",
+        "zend-opcodes\nmain\nbody - {{\n  lines 1 1\n  frame 0 cache 0\n  size 1 literals 64 children 0\n{}\n  code\n    0: RETURN lit[63] | line=1\n}}\nend\n",
         literals.join("\n")
     );
     let mut arena = Arena::new();
@@ -799,18 +795,24 @@ fn execution_checks_nested_array_literals() {
 #[test]
 fn execution_checks_logical_filename() {
     let mut arena = Arena::new();
+    let mut runner = test_spec::runner(&mut arena);
     for (filename, valid) in [
-        (r#""""#, false),
-        (r#""ab\x00c""#, false),
-        (r#""\xff\x0a""#, true),
+        (&b""[..], false),
+        (&b"ab\0c"[..], false),
+        (&b"\xff\x0a"[..], true),
     ] {
-        let unit = parse_zop(
-            &mut arena,
-            &BRANCH_AND_ARRAY.replace(r#"file "c""#, &format!("file {filename}")),
-        )
-        .unwrap();
-        assert_eq!(validate_unit(&arena, &unit).is_ok(), valid, "{filename}");
+        let name = super::byte_list(&mut arena, filename).unwrap();
+        let unit = runner
+            .eval_func(&mut arena, "byte_program", &[], &[name])
+            .result
+            .unwrap();
+        assert_eq!(validate_unit(&arena, &unit).is_ok(), valid, "{filename:?}");
     }
+    let bad_filename = runner
+        .eval_func(&mut arena, "nonbyte_filename", &[], &[])
+        .result
+        .unwrap();
+    assert!(validate_unit(&arena, &bad_filename).is_err());
 }
 
 #[test]
@@ -994,6 +996,7 @@ fn malformed_listings_return_errors() {
     let mut arena = Arena::new();
     for input in [
         BYTES_AND_LITERAL.replace("zend-opcodes\n", "zend-opcodes extra\n"),
+        BYTES_AND_LITERAL.replace("zend-opcodes\n", "zend-opcodes\nfile \"old.php\"\n"),
         BYTES_AND_LITERAL.replace(r"\xff", r"\xz9"),
         BYTES_AND_LITERAL.replace("ECHO", "UNKNOWN_OPCODE"),
         BYTES_AND_LITERAL.replace("lit[0] |", "lit[-1] |"),
@@ -1013,7 +1016,7 @@ fn values_outside_the_listing_format_are_rejected() {
     assert!(test_spec::check_unit(&mut runner, &mut arena, boolean).is_err());
     assert!(print_zop(&arena, &boolean).is_err());
     let bad_byte = runner
-        .eval_func(&mut arena, "nonbyte_filename", &[], &[])
+        .eval_func(&mut arena, "nonbyte_literal", &[], &[])
         .result
         .unwrap();
     test_spec::check_unit(&mut runner, &mut arena, bad_byte).unwrap();
@@ -1129,7 +1132,6 @@ fn execution_checks_direct_calls_and_declarations() {
 #[test]
 fn execution_checks_variable_and_constant_shapes() {
     let template = r#"zend-opcodes
-file "names.php"
 main
 body - {
   lines 1 1

@@ -1,5 +1,4 @@
 zend-opcodes
-file "immutable_mutable_child.php"
 main
 body - {
   lines 1 1

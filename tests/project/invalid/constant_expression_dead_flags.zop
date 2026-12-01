@@ -1,5 +1,4 @@
 zend-opcodes
-file "dead_flags.php"
 main
 body - {
   lines 1 2

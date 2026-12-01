@@ -1,5 +1,4 @@
 zend-opcodes
-file "reference_ops_temporaries.php"
 main
 body - {
   lines 1 1

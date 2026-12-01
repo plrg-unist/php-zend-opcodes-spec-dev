@@ -1,5 +1,4 @@
 zend-opcodes
-file "installation_php_binary.php"
 main
 body - {
   lines 1 1

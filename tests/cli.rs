@@ -274,11 +274,10 @@ fn usage_errors_go_to_stderr() -> io::Result<()> {
 }
 
 #[test]
-fn option_like_listing_paths_keep_their_spelling() -> io::Result<()> {
+fn option_like_listing_paths_use_the_fixed_invocation_name() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     // Ordinary compiler output for <?php echo $argv[0];
     let listing = r#"zend-opcodes
-file "argv.php"
 main
 body - {
   lines 1 2
@@ -311,7 +310,7 @@ end
             .args(args)
             .output()?;
         assert!(output.status.success(), "{output:?}");
-        assert_eq!(output.stdout, name.as_bytes(), "{output:?}");
+        assert_eq!(output.stdout, b"/test.php", "{output:?}");
     }
     Ok(())
 }

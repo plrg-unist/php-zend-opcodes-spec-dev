@@ -1,5 +1,4 @@
 zend-opcodes
-file "review_constant_binary_names.php"
 main
 body - {
   lines 1 10

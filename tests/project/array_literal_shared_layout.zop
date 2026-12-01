@@ -1,5 +1,4 @@
 zend-opcodes
-file "array_literal_shared_layout.php"
 main
 body - {
   lines 1 1

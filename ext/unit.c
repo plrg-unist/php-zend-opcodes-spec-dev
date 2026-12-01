@@ -231,9 +231,7 @@ static void print_unit(zo_writer *writer, const zend_op_array *main, uint32_t fu
     uint32_t classes_start, uint8_t autoglobals_before)
 {
     smart_str *out = writer->out;
-    smart_str_appends(out, "zend-opcodes\nfile ");
-    zo_put_string(out, main->filename);
-    smart_str_appendc(out, '\n');
+    smart_str_appends(out, "zend-opcodes\n");
     zend_string *key = halt_name(main->filename);
     zend_constant *halt = zend_hash_find_ptr(EG(zend_constants), key);
     zend_string_release(key);
@@ -647,14 +645,11 @@ static void install_classes(zo_reader *r, HashTable *classes)
     }
 }
 
-zend_op_array *zo_load_unit(zo_reader *r)
+zend_op_array *zo_load_unit(zo_reader *r, zend_string *filename)
 {
     zo_expect(r, "zend-opcodes");
     zo_eol(r);
-    zo_expect(r, "file");
-    zend_string *filename = read_name(r);
     r->filename = filename;
-    zo_eol(r);
     zend_long halt_offset = -1;
     if (zo_take(r, "halt")) {
         halt_offset = zo_long(r);
@@ -733,6 +728,5 @@ zend_op_array *zo_load_unit(zo_reader *r)
         }
     }
     r->filename = NULL;
-    zend_string_release(filename);
     return main;
 }

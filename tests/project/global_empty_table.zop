@@ -1,5 +1,4 @@
 zend-opcodes
-file "main.php"
 autoglobal "_SERVER"
 main
 body - {

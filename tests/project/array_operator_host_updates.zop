@@ -1,5 +1,4 @@
 zend-opcodes
-file "array_operator_host_updates.php"
 main
 body - {
   lines 1 8

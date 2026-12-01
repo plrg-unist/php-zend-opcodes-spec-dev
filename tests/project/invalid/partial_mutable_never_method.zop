@@ -1,5 +1,4 @@
 zend-opcodes
-file "partial_never_method.php"
 main
 body - {
   lines 1 7

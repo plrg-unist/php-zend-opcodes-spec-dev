@@ -1,5 +1,4 @@
 zend-opcodes
-file "max.php"
 main
 body - {
   lines 1 1

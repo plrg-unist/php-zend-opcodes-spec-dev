@@ -1,5 +1,4 @@
 zend-opcodes
-file "server_unknown_nested.php"
 main
 body - {
   lines 1 1

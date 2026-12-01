@@ -1,5 +1,4 @@
 zend-opcodes
-file "server_writes.php"
 main
 body - {
   lines 1 1

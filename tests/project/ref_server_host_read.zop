@@ -1,5 +1,4 @@
 zend-opcodes
-file "ref_server_host_read.php"
 main
 body - {
   lines 1 3

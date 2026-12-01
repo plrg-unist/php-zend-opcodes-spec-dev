@@ -1,5 +1,4 @@
 zend-opcodes
-file "partial_deferred_nested_body.php"
 main
 body - {
   lines 1 6

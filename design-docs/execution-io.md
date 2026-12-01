@@ -1,9 +1,9 @@
 # Execution inputs and outputs
 
-The executable takes five inputs.
+The spec and its executor use the following inputs.
 
 - One compiled unit, supplied as a `.zop` listing.
-- The path used to invoke the listing, visible to PHP as `$argv[0]`. Diagnostics use the source filename stored in the unit.
+- The source filename used for diagnostics and the invocation path visible as `$argv[0]`. The executor supplies `/test.php` for both. The native fixture runner supplies the same names when compiling PHP or replaying a listing. [CLI fixture](../tests/project/array_cli_arguments.php)
 - The raw bytes on stdin, followed by EOF.
 - The predefined runtime constants for this request. The repository JSON file supplies the 549 non-core bindings for the reference CLI. The semantics supplies the global names `TRUE`, `FALSE`, and `NULL`.
 - The size in bytes of a complete Zend instruction record (`sizeof(zend_op)`) on the target build, used to validate jump tables before execution. The reference build uses 32. [Reference inputs](../runtime-inputs.json)

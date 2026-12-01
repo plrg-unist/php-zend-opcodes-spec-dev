@@ -75,6 +75,6 @@ void zo_restore_constants(void);
 uint8_t zo_armed_autoglobals(void);
 void zo_print_unit(smart_str *out, const zend_op_array *main, uint32_t functions_start,
     uint32_t classes_start, uint8_t autoglobals_before);
-zend_op_array *zo_load_unit(zo_reader *r);
+zend_op_array *zo_load_unit(zo_reader *r, zend_string *filename);
 
 #endif

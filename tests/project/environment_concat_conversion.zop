@@ -1,5 +1,4 @@
 zend-opcodes
-file "environment_concat.php"
 autoglobal "_ENV"
 main
 body - {

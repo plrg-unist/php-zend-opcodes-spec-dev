@@ -1,5 +1,4 @@
 zend-opcodes
-file "foreach_fetch_operand.php"
 main
 body - {
   lines 1 1

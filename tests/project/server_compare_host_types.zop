@@ -1,5 +1,4 @@
 zend-opcodes
-file "server_compare_host_types.php"
 main
 body - {
   lines 1 10

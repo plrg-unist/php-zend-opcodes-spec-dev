@@ -1,5 +1,4 @@
 zend-opcodes
-file "unpack_host.php"
 main
 body - {
   lines 1 1

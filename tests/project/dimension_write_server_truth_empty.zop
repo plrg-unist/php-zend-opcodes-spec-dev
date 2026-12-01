@@ -1,5 +1,4 @@
 zend-opcodes
-file "server_truth_empty.php"
 main
 body - {
   lines 1 1

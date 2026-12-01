@@ -1,5 +1,4 @@
 zend-opcodes
-file "reference_server_false.php"
 main
 body - {
   lines 1 1

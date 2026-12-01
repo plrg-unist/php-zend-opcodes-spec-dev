@@ -1,5 +1,4 @@
 zend-opcodes
-file "hidden_magic_method.php"
 main
 body - {
   lines 1 9

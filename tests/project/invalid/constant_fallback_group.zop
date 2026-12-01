@@ -1,5 +1,4 @@
 zend-opcodes
-file "constant_fallback_group.php"
 main
 body - {
   lines 1 1

@@ -1,5 +1,4 @@
 zend-opcodes
-file "foreach_empty_positions.php"
 main
 body - {
   lines 1 8

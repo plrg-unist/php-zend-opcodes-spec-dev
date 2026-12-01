@@ -1,5 +1,4 @@
 zend-opcodes
-file "partial_deferred_array.php"
 main
 body - {
   lines 1 1

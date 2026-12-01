@@ -1,5 +1,4 @@
 zend-opcodes
-file "result_slots.php"
 main
 body - {
   lines 1 1

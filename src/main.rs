@@ -16,17 +16,11 @@ use std::{
 use p4spectec::{
     coverage::{Cover, Hits, InstrHandler, log},
     diagnostic::{Renderer, Report},
-    lang::{
-        common::prim::num,
-        data::{
-            typ,
-            value::flat::{get, make},
-        },
-    },
+    lang::{common::prim::num, data::value::flat::get},
     runner::{Config, build_sl},
 };
 use serde::Serialize;
-use zend_opcodes::{Arena, Value, parse_zop, validate_unit};
+use zend_opcodes::{Arena, SCRIPT_FILENAME, Value, byte_list, parse_zop, validate_unit};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -82,28 +76,14 @@ fn outcome(arena: &mut Arena, result: Value) -> Result<Outcome> {
     }
 }
 
-fn byte_list(arena: &mut Arena, bytes: &[u8]) -> Result<Value> {
-    let values = bytes
-        .iter()
-        .map(|&byte| make::nat(arena, u64::from(byte).into(), Default::default()))
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(make::list(
-        arena,
-        typ::make::list(typ::make::nat()).node.into(),
-        values,
-        Default::default(),
-    )?)
-}
-
 fn execute(
     arena: &mut Arena,
     unit: Value,
     input: &[u8],
-    path: &Path,
     constants: &constants::Constants,
 ) -> Result<Outcome> {
     let stdin = byte_list(arena, input)?;
-    let script = byte_list(arena, path.as_os_str().as_encoded_bytes())?;
+    let script = byte_list(arena, SCRIPT_FILENAME)?;
     let constants = constants.spec_value(arena)?;
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("spec");
@@ -159,7 +139,7 @@ fn run(path: &Path, inputs: &inputs::RuntimeInputs) -> Result<Outcome> {
     };
     let mut input = Vec::new();
     io::stdin().read_to_end(&mut input)?;
-    execute(&mut arena, unit, &input, path, &inputs.constants)
+    execute(&mut arena, unit, &input, &inputs.constants)
 }
 
 fn write_streams(stdout: &[u8], stderr: &[u8]) -> io::Result<()> {

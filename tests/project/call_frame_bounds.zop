@@ -1,5 +1,4 @@
 zend-opcodes
-file "call_frame_bounds.php"
 main
 body - {
   lines 1 1

@@ -1,5 +1,4 @@
 zend-opcodes
-file "cli.php"
 main
 body - {
   lines 1 4

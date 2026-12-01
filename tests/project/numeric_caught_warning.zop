@@ -1,5 +1,4 @@
 zend-opcodes
-file "caught.php"
 main
 body - {
   lines 1 10

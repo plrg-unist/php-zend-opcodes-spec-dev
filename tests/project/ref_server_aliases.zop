@@ -1,5 +1,4 @@
 zend-opcodes
-file "ref_server_aliases.php"
 main
 body - {
   lines 1 12

@@ -1,5 +1,4 @@
 zend-opcodes
-file "dimension_write_data.php"
 main
 body - {
   lines 1 1

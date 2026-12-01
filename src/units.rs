@@ -3,11 +3,9 @@ use std::fmt::Write;
 use crate::{Error, Parser, Printer, Result, Value};
 
 impl Parser<'_> {
-    pub(crate) fn unit(&mut self) -> Result<Value> {
+    pub(crate) fn unit(&mut self, filename: Value) -> Result<Value> {
         self.expect("zend-opcodes")?;
         self.eol()?;
-        self.expect("file")?;
-        let file = self.name_row()?;
         let halt = if self.take("halt") {
             let offset = u64::try_from(self.i64()?)
                 .map_err(|_| self.error("expected a nonnegative halt offset"))?;
@@ -28,7 +26,7 @@ impl Parser<'_> {
         self.case(
             "unit",
             "UNIT",
-            [file, halt, globals, main, functions, classes],
+            [filename, halt, globals, main, functions, classes],
         )
     }
 
@@ -207,10 +205,8 @@ impl Parser<'_> {
 
 impl Printer<'_> {
     pub(crate) fn unit(&mut self, value: Value) -> Result<()> {
-        let [file, halt, globals, main, functions, classes] = self.fields(value, "UNIT")?;
-        self.out.push_str("zend-opcodes\nfile ");
-        self.bytes(file)?;
-        self.out.push('\n');
+        let [_, halt, globals, main, functions, classes] = self.fields(value, "UNIT")?;
+        self.out.push_str("zend-opcodes\n");
         if let Some(offset) = self.opt(halt)? {
             let offset = i64::try_from(self.nat(offset)?)
                 .map_err(|_| Error::new("halt offset exceeds the signed integer range"))?;

@@ -1,5 +1,4 @@
 zend-opcodes
-file "constant_reserved_names.php"
 main
 body - {
   lines 1 14

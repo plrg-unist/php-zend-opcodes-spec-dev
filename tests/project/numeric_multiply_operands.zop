@@ -1,5 +1,4 @@
 zend-opcodes
-file "multiply.php"
 main
 body - {
   lines 1 2

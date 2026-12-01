@@ -2,6 +2,9 @@
 dec $accept_unit(unit) : bool
 def $accept_unit(unit) = true
 
+dec $fixture_filename : bytes
+def $fixture_filename = [ 47, 116, 101, 115, 116, 46, 112, 104, 112 ] ;; /test.php
+
 dec $byte_program(bytes) : unit
 def $byte_program(bytes) = UNIT bytes 11 ([ [ 95, 69, 78, 86 ] ])
   (BODY (BODYDECL eps 0 0 eps (LINES 2 4 eps) eps eps) (FRAME 0 0 eps eps)
@@ -12,13 +15,13 @@ def $byte_program(bytes) = UNIT bytes 11 ([ [ 95, 69, 78, 86 ] ])
   eps eps
 
 dec $bytes_and_literal : unit
-def $bytes_and_literal = $byte_program([ 102, 255 ])
+def $bytes_and_literal = $byte_program($fixture_filename())
 
 dec $nonbyte_filename : unit
 def $nonbyte_filename = $byte_program([ 256 ])
 
 dec $branch_and_array : unit
-def $branch_and_array = UNIT ([ 99 ]) eps eps
+def $branch_and_array = UNIT ($fixture_filename()) eps eps
   (BODY (BODYDECL eps 0 0 eps (LINES 7 9 eps) eps eps)
     (FRAME 0 0 ([ [ 120 ] ]) eps)
     ([ LITERAL (FLOAT 0x8000000000000000),
@@ -32,7 +35,7 @@ def $branch_and_array = UNIT ([ 99 ]) eps eps
   eps eps
 
 dec $property_and_attribute : unit
-def $property_and_attribute = UNIT ([ 100 ]) eps eps
+def $property_and_attribute = UNIT ($fixture_filename()) eps eps
   (BODY (BODYDECL eps 0 0 eps (LINES 1 3 eps) eps eps) (FRAME 0 0 eps eps)
     ([ LITERAL (INT 1) ]) eps eps eps
     ([ OPLINE RETURN UNUSED (LIT 0) UNUSED 3 (EXT_VALUE 4294967295) eps eps eps eps false ]))
@@ -44,11 +47,14 @@ def $property_and_attribute = UNIT ([ 100 ]) eps eps
        eps eps ])
 
 dec $sharing_program(zval, zval, zval?) : unit
-def $sharing_program(zval_l, zval_r, zval?) = UNIT ([ 115 ]) eps eps
+def $sharing_program(zval_l, zval_r, zval?) = UNIT ($fixture_filename()) eps eps
   (BODY (BODYDECL eps 0 0 eps (LINES 1 1 eps) eps eps) (FRAME 0 0 eps zval?)
     ([ LITERAL zval_l, LITERAL zval_r ]) eps eps eps
     ([ OPLINE RETURN UNUSED (LIT 1) UNUSED 1 eps eps eps eps eps false ]))
   eps eps
+
+dec $nonbyte_literal : unit
+def $nonbyte_literal = $sharing_program(STRING ([ 256 ]), TRUE, eps)
 
 dec $shared_arrays : unit
 def $shared_arrays = $sharing_program(zval, zval, eps)

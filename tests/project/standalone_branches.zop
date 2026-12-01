@@ -1,5 +1,4 @@
 zend-opcodes
-file "standalone_branches.php"
 main
 body - {
   lines 1 1

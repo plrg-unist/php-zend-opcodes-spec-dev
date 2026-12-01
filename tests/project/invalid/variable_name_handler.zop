@@ -1,5 +1,4 @@
 zend-opcodes
-file "variable_name_handler.php"
 main
 body - {
   lines 1 1

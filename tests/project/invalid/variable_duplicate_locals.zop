@@ -1,5 +1,4 @@
 zend-opcodes
-file "variable_duplicate_locals.php"
 main
 body - {
   lines 1 1

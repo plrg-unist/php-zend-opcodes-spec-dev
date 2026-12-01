@@ -1,5 +1,4 @@
 zend-opcodes
-file "ref_missing_result.php"
 main
 body - {
   lines 1 1

@@ -1,5 +1,4 @@
 zend-opcodes
-file "addition_after_echo.php"
 main
 body - {
   lines 1 1

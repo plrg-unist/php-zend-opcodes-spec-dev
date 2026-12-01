@@ -2,8 +2,11 @@
 
 use std::fmt;
 
-use p4spectec::lang::data::value::ValueError;
 pub use p4spectec::lang::data::{arena::Arena, value::flat::Value};
+use p4spectec::lang::data::{
+    typ,
+    value::{ValueError, flat::make},
+};
 
 mod ast;
 mod bodies;
@@ -21,6 +24,23 @@ pub use parse::parse_zop;
 use print::Printer;
 pub use print::print_zop;
 pub use validate::validate_unit;
+
+/// Source filename and CLI invocation name supplied by the listing executor.
+pub const SCRIPT_FILENAME: &[u8] = b"/test.php";
+
+/// Converts PHP bytes into the specification's list of octets.
+pub fn byte_list(arena: &mut Arena, bytes: &[u8]) -> Result<Value> {
+    let values = bytes
+        .iter()
+        .map(|&byte| make::nat(arena, u64::from(byte).into(), Default::default()))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(make::list(
+        arena,
+        typ::make::list(typ::make::nat()).node.into(),
+        values,
+        Default::default(),
+    )?)
+}
 
 /// A malformed listing or a value that cannot be printed as a Zend opcode unit.
 #[derive(Debug)]

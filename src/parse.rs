@@ -14,13 +14,14 @@ use crate::{Arena, Error, Result, Value};
 
 /// Parses one complete listing into the caller's P4-SpecTec arena.
 pub fn parse_zop(arena: &mut Arena, input: &str) -> Result<Value> {
+    let filename = crate::byte_list(arena, crate::SCRIPT_FILENAME)?;
     let mut parser = Parser {
         arena,
         input,
         line: 1,
         shared_arrays: HashMap::new(),
     };
-    let unit = parser.unit()?;
+    let unit = parser.unit(filename)?;
     if !parser.input.is_empty() {
         return Err(parser.error("unexpected data after unit"));
     }

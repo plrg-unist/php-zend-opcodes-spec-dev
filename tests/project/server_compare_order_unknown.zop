@@ -1,5 +1,4 @@
 zend-opcodes
-file "server_compare_order_unknown.php"
 main
 body - {
   lines 1 3

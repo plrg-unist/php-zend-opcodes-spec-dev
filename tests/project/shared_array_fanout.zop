@@ -1,5 +1,4 @@
 zend-opcodes
-file "shared_array_fanout.php"
 main
 body - {
   lines 1 1

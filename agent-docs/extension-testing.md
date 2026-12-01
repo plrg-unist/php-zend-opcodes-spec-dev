@@ -8,7 +8,7 @@ The codec suite uses the engine's own predefined constants. On a differential ru
 
 The executable Python script recursively discovers every `.php`, `.phpt` and `.zop` file under `tests/` in sorted order. Each fixture runs in a fresh temporary directory for each profile. Keep expectations with the fixtures so the runner can use the same checks regardless of filename. [Test script](../scripts/test_extension.py)
 
-Use standalone PHP source or the bytes of a PHPT's `--FILE--` section. Replacing the temporary source bytes with the listing preserves the logical path and verifies independent execution. For simple `TEST`/`FILE`/`EXPECT` PHPTs, check the reference against the bundled expectation. Mixed-stream PHPT expectations and additional sections need the upstream runner. Standalone fixtures can exercise both streams and nonzero status. [Local corpus](test-corpus.md)
+Use standalone PHP source or the bytes of a PHPT's `--FILE--` section. The driver sets `ZEND_OPCODES_TEST_PROFILE` when exporting source. The extension then supplies `/test.php` for both the compiler filename and CLI invocation path. Loading a listing supplies the same names. Each process reads its own temporary input file. For simple `TEST`/`FILE`/`EXPECT` PHPTs, check the reference against the bundled expectation. Mixed-stream PHPT expectations and additional sections need the upstream runner. Standalone fixtures can exercise both streams and nonzero status. [Local corpus](test-corpus.md)
 
 ## Two checks per PHP fixture
 
@@ -17,7 +17,7 @@ For each fixture, run the ordinary and default-optimized profiles. Each fixture/
 1. Compile the PHP source, have the printer write its finalized unit to file A, then execute the original unit. Capture stdout, stderr and exit status.
 2. Load A into native Zend structures. Before execution, use the same printer to write the reconstructed main body, declarations and metadata to file B. Execute the loaded unit with the same inputs, runtime settings and logical filename. Loading consumes A independently of the original PHP source and bypasses further optimization.
 
-Require successful printing and loading, byte-for-byte equality of A and B, identical stdout and stderr bytes on their respective streams, and equal exit status. Report the fixture, profile and failed comparison and return a failing status on a mismatch. Canonical listings use body-local indices, stable declaration order and a consistent logical source filename. Preserve instruction and literal-pool order.
+Require successful printing and loading, byte-for-byte equality of A and B, identical stdout and stderr bytes on their respective streams, and equal exit status. Report the fixture, profile and failed comparison and return a failing status on a mismatch. Canonical listings use body-local indices and stable declaration order. Preserve instruction and literal-pool order.
 
 For a fixture designed to observe a scalar or array return value, an ordinary PHP wrapper can `require` either entry and write `serialize($result)` to a separate result file. A top-level `return` value is discarded by the ordinary CLI. [CLI execution](../../php-src/main/main.c#L2666)
 

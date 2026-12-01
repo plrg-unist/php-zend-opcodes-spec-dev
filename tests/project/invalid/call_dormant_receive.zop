@@ -1,5 +1,4 @@
 zend-opcodes
-file "call_dormant_receive.php"
 main
 body - {
   lines 1 4

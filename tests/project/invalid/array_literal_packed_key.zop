@@ -1,5 +1,4 @@
 zend-opcodes
-file "invalid.php"
 main
 body - {
   lines 1 1

@@ -1,5 +1,4 @@
 zend-opcodes
-file "call_cache_lookup_kind.php"
 main
 body - {
   lines 1 4

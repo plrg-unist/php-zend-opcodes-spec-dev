@@ -1,5 +1,4 @@
 zend-opcodes
-file "foreach_cursor_deferred.php"
 main
 body - {
   lines 1 12

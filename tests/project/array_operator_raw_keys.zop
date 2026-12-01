@@ -1,5 +1,4 @@
 zend-opcodes
-file "array_operator_raw_keys.php"
 main
 body - {
   lines 1 11

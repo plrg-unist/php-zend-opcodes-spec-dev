@@ -1,5 +1,4 @@
 zend-opcodes
-file "ref_server_write_only.php"
 main
 body - {
   lines 1 8
