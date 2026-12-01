@@ -1117,12 +1117,22 @@ fn check_jump_table(
         let [target] = fields(arena, target, "INT")?;
         let target = index(arena, target)?;
         check_target(code, target)?;
-        let displacement = (target as i128 - dispatch as i128) * i128::from(opline_size_bytes);
-        if i32::try_from(displacement).is_err() {
-            return Err(Error::new(format!(
-                "{name} at instruction {dispatch} has a jump-table displacement of {displacement} bytes to @{target}, outside the signed 32-bit range"
-            )));
-        }
+        check_jump_displacement(name, dispatch, target, opline_size_bytes)?;
+    }
+    Ok(())
+}
+
+fn check_jump_displacement(
+    name: &str,
+    dispatch: usize,
+    target: usize,
+    opline_size_bytes: i32,
+) -> Result<()> {
+    let displacement = (target as i128 - dispatch as i128) * i128::from(opline_size_bytes);
+    if i32::try_from(displacement).is_err() {
+        return Err(Error::new(format!(
+            "{name} at instruction {dispatch} has a jump-table displacement of {displacement} bytes to @{target}, outside the signed 32-bit range"
+        )));
     }
     Ok(())
 }
@@ -1157,4 +1167,29 @@ fn smart_producer(name: &str) -> bool {
             | "IN_ARRAY"
             | "ARRAY_KEY_EXISTS"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_jump_displacement;
+
+    #[test]
+    fn jump_table_displacements_include_both_signed_limits() {
+        check_jump_displacement("MATCH", 2, 0, 1 << 30).unwrap(); // INT32_MIN
+        check_jump_displacement("MATCH", 0, 1, i32::MAX).unwrap();
+        check_jump_displacement("MATCH", 1, 1, i32::MAX).unwrap();
+
+        for (dispatch, target, size, displacement) in [
+            (3, 0, 715_827_883, -2_147_483_649_i64),
+            (0, 2, 1 << 30, 2_147_483_648),
+        ] {
+            let error = check_jump_displacement("MATCH", dispatch, target, size).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!(
+                    "MATCH at instruction {dispatch} has a jump-table displacement of {displacement} bytes to @{target}, outside the signed 32-bit range"
+                )
+            );
+        }
+    }
 }

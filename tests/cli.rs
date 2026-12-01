@@ -160,36 +160,65 @@ fn opline_size_comes_from_the_input_file_and_accepts_overrides() -> io::Result<(
     let file = dir.path().join("inputs.json");
     std::fs::write(
         &file,
-        r#"  {"constants":{"opline_size_bytes":9},"opline_size_bytes":40}"#,
+        r#"  {"constants":{"opline_size_bytes":9},"opline_size_bytes":2147483647}"#,
     )?;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/project");
-    let offsets = fixtures.join("array_dispatch_offsets.zop");
-    let lookup = dir.path().join("lookup.zop");
-    let template = std::fs::read_to_string(fixtures.join("installation_php_binary.zop"))?;
-    std::fs::write(&lookup, template.replace("PHP_BINARY", "opline_size_bytes"))?;
-    for (listing, overrides, expected) in [
-        (&offsets, &[][..], "40,-40,0\n"),
-        (&offsets, &["--input", "opline_size_bytes=28"], "28,-28,0\n"),
-        (&offsets, &["--input", "opline_size_bytes=1"], "1,-1,0\n"),
-        (
-            &offsets,
-            &["--input", "opline_size_bytes=2147483647"],
-            "2147483647,-2147483647,0\n",
-        ),
-        (&lookup, &["--input", "opline_size_bytes=56"], "9"),
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixtures = root.join("tests/project");
+    let php = std::env::var_os("ZEND_SPEC_PHP")
+        .unwrap_or_else(|| root.join("../php-src/sapi/cli/php").into_os_string());
+    let listing = dir.path().join("string_match.zop");
+    let extension = root.join("ext/modules/zend_opcodes.so");
+    let export = Command::new(php)
+        .args(["-n", "-d", "opcache.enable=0", "-d"])
+        .arg(format!("extension={}", extension.display()))
+        .arg("-d")
+        .arg(format!("zend_opcodes.output={}", listing.display()))
+        .arg("-l")
+        .arg(fixtures.join("string_match.php"))
+        .output()?;
+    assert!(export.status.success(), "{export:?}");
+
+    for (overrides, expected) in [
+        (&[][..], "malformed"),
+        (&["--input", "opline_size_bytes=1"], "php"),
+        (&["--input", "opline_size_bytes=28"], "php"),
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_zend-opcodes"))
-            .arg("--inputs")
+            .args(["--json", "--inputs"])
             .arg(&file)
             .args(overrides)
-            .arg(listing)
+            .arg(&listing)
             .output()?;
         assert!(
             output.status.success() && output.stderr.is_empty(),
             "{output:?}"
         );
-        assert_eq!(output.stdout, expected.as_bytes());
+        let outcome: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(outcome["kind"], expected, "{outcome}");
+        if expected == "malformed" {
+            assert!(
+                outcome["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("outside the signed 32-bit range")
+            );
+        }
     }
+
+    let lookup = dir.path().join("lookup.zop");
+    let template = std::fs::read_to_string(fixtures.join("installation_php_binary.zop"))?;
+    std::fs::write(&lookup, template.replace("PHP_BINARY", "opline_size_bytes"))?;
+    let output = Command::new(env!("CARGO_BIN_EXE_zend-opcodes"))
+        .arg("--inputs")
+        .arg(&file)
+        .args(["--input", "opline_size_bytes=56"])
+        .arg(lookup)
+        .output()?;
+    assert!(
+        output.status.success() && output.stderr.is_empty(),
+        "{output:?}"
+    );
+    assert_eq!(output.stdout, b"9");
     Ok(())
 }
 

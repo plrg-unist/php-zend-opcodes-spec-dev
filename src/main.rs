@@ -100,16 +100,11 @@ fn execute(
     unit: Value,
     input: &[u8],
     path: &Path,
-    inputs: &inputs::RuntimeInputs,
+    constants: &constants::Constants,
 ) -> Result<Outcome> {
     let stdin = byte_list(arena, input)?;
     let script = byte_list(arena, path.as_os_str().as_encoded_bytes())?;
-    let constants = inputs.constants.spec_value(arena)?;
-    let opline_size = make::nat(
-        arena,
-        u64::try_from(inputs.opline_size_bytes)?.into(),
-        Default::default(),
-    )?;
+    let constants = constants.spec_value(arena)?;
 
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("spec");
     let spec = p4spectec::structure(&[dir], true).map_err(|report| diagnostic(&report))?;
@@ -127,12 +122,7 @@ fn execute(
     });
 
     let result = runner
-        .eval_func(
-            arena,
-            "execute",
-            &[],
-            &[unit, stdin, script, constants, opline_size],
-        )
+        .eval_func(arena, "execute", &[], &[unit, stdin, script, constants])
         .result
         .map_err(|err| diagnostic(&err.into_report()))?;
     let result = outcome(arena, result)?;
@@ -169,7 +159,7 @@ fn run(path: &Path, inputs: &inputs::RuntimeInputs) -> Result<Outcome> {
     };
     let mut input = Vec::new();
     io::stdin().read_to_end(&mut input)?;
-    execute(&mut arena, unit, &input, path, inputs)
+    execute(&mut arena, unit, &input, path, &inputs.constants)
 }
 
 fn write_streams(stdout: &[u8], stderr: &[u8]) -> io::Result<()> {

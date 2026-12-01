@@ -28,6 +28,6 @@ php -n -d extension="$PWD/ext/modules/zend_opcodes.so" example.zop
 
 Build the spec executable with `cargo build`. Running `target/debug/zend-opcodes tests/project/handwritten.zop </dev/null` prints `running=41`. The executable reads stdin through EOF. Add `--json` before the path for a structured outcome. [Hand-written example](tests/project/handwritten.zop)
 
-The runner reads the target instruction size and predefined PHP constants from the repository's runtime inputs. Use `--inputs FILE` to select a complete JSON file and repeat `--input KEY=JSON` to override individual values. For example, `--input 'constants.PHP_BINARY="/example/php"'` supplies a constant, and `--input opline_size_bytes=56` selects 56-byte Zend instructions. [Reference inputs](runtime-inputs.json) · [Input format](design-docs/execution-io.md#runtime-inputs)
+The runner reads the target instruction size and predefined PHP constants from the repository's runtime inputs. Use `--inputs FILE` to select a complete JSON file and repeat `--input KEY=JSON` to override individual values. For example, `--input 'constants.PHP_BINARY="/example/php"'` supplies a constant, and `--input opline_size_bytes=56` validates jump-table displacements for a build with 56-byte instructions. [Reference inputs](runtime-inputs.json) · [Input format](design-docs/execution-io.md#runtime-inputs)
 
 Use listings from trusted sources with the matching PHP build when loading them into Zend.

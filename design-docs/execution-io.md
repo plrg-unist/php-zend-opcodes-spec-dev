@@ -1,12 +1,12 @@
 # Execution inputs and outputs
 
-A run takes five inputs.
+The executable takes five inputs.
 
 - One compiled unit, supplied as a `.zop` listing.
 - The path used to invoke the listing, visible to PHP as `$argv[0]`. Diagnostics use the source filename stored in the unit.
 - The raw bytes on stdin, followed by EOF.
 - The predefined runtime constants for this request. The repository JSON file supplies the 549 non-core bindings for the reference CLI. The semantics supplies the global names `TRUE`, `FALSE`, and `NULL`.
-- The size in bytes of a complete Zend instruction record (`sizeof(zend_op)`) on the target build. The reference build uses 32. [Reference inputs](../runtime-inputs.json)
+- The size in bytes of a complete Zend instruction record (`sizeof(zend_op)`) on the target build, used to validate jump tables before execution. The reference build uses 32. [Reference inputs](../runtime-inputs.json)
 
 By default the executable forwards PHP's stdout, stderr, and exit status. With `--json` it writes one result to stdout and exits with status 0. The `stdout` and `stderr` fields hold arrays of byte values.
 
@@ -21,7 +21,7 @@ By default the executable forwards PHP's stdout, stderr, and exit status. With `
 
 The runner reads `runtime-inputs.json` from the repository by default. An explicit `--inputs FILE` supplies a complete replacement. The file must be a JSON object with exactly the two named fields shown in `{"opline_size_bytes":32,"constants":{"GLOB_MARK":8}}`. Each repeatable `--input KEY=JSON` applies after the file is loaded. Conflicting explicit overrides for the same input are errors. [Reference inputs](../runtime-inputs.json)
 
-`opline_size_bytes` must be a JSON integer from 1 through 2147483647. Branches use instruction numbers. When a program reads a switch or match jump table as an ordinary array, each entry gives the exact byte distance from the dispatch instruction to the target. With `--input opline_size_bytes=56`, an entry targeting the next instruction reads as `56`. Before execution, the runner checks that every table entry's distance fits in a signed 32-bit integer (−2147483648 through 2147483647). A listing with an out-of-range entry is `malformed` for the selected size, even if the dispatch instruction never runs. [Jump-table fixture](../tests/project/array_dispatch_offsets.zop) · [Backward limit](../tests/project/array_dispatch_backward_offset.zop)
+`opline_size_bytes` must be a JSON integer from 1 through 2147483647. For every switch or match table entry, the Rust validator computes `(target index − dispatch index) × opline_size_bytes`. A distance outside the signed 32-bit range (−2147483648 through 2147483647) makes the listing `malformed`, even if the dispatch never runs. Execution jumps to the instruction index in the validated listing. A listing accepted at two different sizes executes identically with the same remaining inputs. [Displacement validation](../src/validate.rs#L1125) · [PHP match fixture](../tests/project/string_match.php)
 
 ## Runtime constants
 

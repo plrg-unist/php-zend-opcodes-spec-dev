@@ -1,25 +1,3 @@
-;; A table shared with an ordinary literal operand exposes the signed byte
-;; offsets in Zend's relocated array, using the target build's bytes per opline.
-dec $uses_dispatch_table(nat, instruction) : bool
-def $uses_dispatch_table(n, OPLINE opcode _ _ (LIT n_table) _ _ _ _ _ _ _) =
-  (n = n_table) /\ (opcode <- [ SWITCH_LONG, SWITCH_STRING, MATCH ])
-def $uses_dispatch_table(_, _) = false
-  -- otherwise
-
-dec $ordinary_array(zval, literalRoot, nat, nat, nat) : slotValue
-def $ordinary_array(zval, literalRoot, n_end, n_end, _) = $runtime_value(zval, literalRoot, eps)
-def $ordinary_array(ARRAY (ENTRY arraykey (INT i_target))* i_next? literalCursor? literalLayout? b_immutable, literalRoot, n_owner, n_end, n_opline_size) =
-  $runtime_value(ARRAY (ENTRY arraykey (INT $((i_target - n_owner) * n_opline_size)))* i_next? literalCursor? literalLayout? b_immutable, literalRoot, eps)
-  -- if $(n_owner < n_end)
-
-def $literal_value(ARRAY arrayentry* i? literalCursor? literalLayout? b_immutable, n_lit, bytes_body, instruction*, n_opline_size) =
-  $ordinary_array(ARRAY arrayentry* i? literalCursor? literalLayout? b_immutable, POOL_LITERAL bytes_body n_lit, n_owner, |instruction*|, n_opline_size)
-  -- if b* = (~$uses_dispatch_table(n_lit, instruction))*
-  -- if n_owner = $prefix_end(b*, 0, |instruction*|)
-def $literal_value(SHARED_ARRAY n zval, n_lit, bytes_body, _, _) = $runtime_value(SHARED_ARRAY n zval, POOL_LITERAL bytes_body n_lit, eps)
-def $literal_value(zval, _, _, _, _) = zval
-  -- otherwise
-
 ;; Table entries hold validated absolute instruction indices. Search exact keys,
 ;; including integer-looking byte strings, and use the default index on a miss.
 dec $table_target(arraykey, zval, nat) : nat
