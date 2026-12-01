@@ -54,7 +54,7 @@ def $store_dimension_value(frame, _, _, _, NUM_ERROR bytes) = $raise(frame, byte
 def $store_dimension_value(frame, _, _, _, NUM_UNSUPPORTED) = FINISH (UNSUPPORTED frame.STDOUT eps)
 
 dec $dimension_rhs(frame, dimensionWrite, slotValue, slotValue) : (frame, numericResult)
-def $dimension_rhs(frame, dimensionWrite, _, slotValue_rhs) = (frame, NUM_VALUE $copy_value(frame, dimensionWrite.RHS, slotValue_rhs))
+def $dimension_rhs(frame, dimensionWrite, _, slotValue_rhs) = (frame, NUM_VALUE slotValue_rhs)
   -- if dimensionWrite.OP = ASSIGN_DIM
 def $dimension_rhs(frame, dimensionWrite, slotValue_l, slotValue_rhs) =
   $dim_compound(frame, dimensionWrite.EXT, slotValue_l, slotValue_rhs)
@@ -134,7 +134,7 @@ def $reserved_append(frame, _, NUM_ERROR bytes) = $raise(frame, bytes)
 ;; A write to LONG_MAX or its predecessor pins the next index even in the
 ;; host-backed array. Its occupancy still depends on the host until a write or unset resolves it.
 dec $server_append_rhs(frame, dimensionWrite) : (frame, slotValue?)
-def $server_append_rhs(frame, dimensionWrite) = (frame', $copy_value(frame', dimensionWrite.RHS, slotValue))
+def $server_append_rhs(frame, dimensionWrite) = (frame', slotValue)
   -- if dimensionWrite.OP = ASSIGN_DIM
   -- if (frame', slotValue) = $read_operand(frame, dimensionWrite.RHS)
 def $server_append_rhs(frame, dimensionWrite) = (frame, eps) -- if dimensionWrite.OP = ASSIGN_DIM_OP
@@ -173,7 +173,7 @@ def $write_array_dimension(frame, dimensionWrite, slotValue_array) =
   -- if slotValue_key = $read(frame, dimensionWrite.KEY)
   -- if $known_value(slotValue_key) \/ (slotValue_key = UNDEF)
   -- if (frame', _) = $read_value(frame, dimensionWrite.KEY, slotValue_key)
-  -- if (frame'', numericResult) = $dimension_diagnostics(frame', $vm_array_key(frame', dimensionWrite.OP, dimensionWrite.KEY, slotValue_key))
+  -- if (frame'', numericResult) = $dimension_diagnostics(frame', $array_key(dimensionWrite.OP, dimensionWrite.KEY, slotValue_key))
 def $write_array_dimension(frame, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
 
 dec $write_key_notice(frame, operand) : frame

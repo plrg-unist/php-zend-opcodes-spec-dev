@@ -10,3 +10,5 @@ echo gettype($value), ":", gettype($isset), (int) $isset, ":", gettype($empty), 
 echo $fallback, ":", $steps, "\n";
 $read = $missing?->next;
 echo gettype($read), "\n";
+echo (int) isset($missing?->next?->method()->value), ":",
+     (int) empty($missing?->next?->method()->value), "\n";

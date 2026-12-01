@@ -2,7 +2,7 @@ def $concat_values(frame, b_same, slotValue_l, slotValue_h) =
   $binary_operation($string_frame(frame, slotValue_l), b_same, CONCAT, slotValue_l, slotValue_h)
 
 rule StringStep/concat:
-  frame; CONCAT; operand_r; operand_l; operand_h; _ ~> transition
+  frame; CONCAT; operand_r; operand_l; operand_h ~> transition
   -- if (frame_l, slotValue_l) = $read_operand(frame, operand_l)
   -- if (frame_h, slotValue_h) = $read_operand(frame_l, operand_h)
   -- if b_same = (operand_r = operand_l /\ operand_l = operand_h /\ ~$is_reference($raw_read(frame_h, operand_l)))
@@ -19,60 +19,25 @@ rule StringOperand/read:
 
 ;; FAST_CONCAT converts its left operand before fetching the right operand.
 rule StringStep/fast-concat:
-  frame; FAST_CONCAT; operand_r; operand_l; operand_h; _ ~> transition
+  frame; FAST_CONCAT; operand_r; operand_l; operand_h ~> transition
   -- if (frame_l, slotValue_l) = $read_operand(frame, operand_l)
   -- if (frame_h, slotValue_h) = $read_operand($string_frame(frame_l, slotValue_l), operand_h)
   -- if (frame_out, numericResult) = $binary_operation(frame_h, false, CONCAT, slotValue_l, slotValue_h)
   -- if transition = $apply_numeric(frame_out, operand_r, UNUSED, eps, numericResult)
 
-;; A rope retains the bytes converted at each instruction, indexed by its
-;; base temporary and fragment number. END joins them in fragment-number order.
-dec $forget_rope(nat, fragment*) : fragment*
-def $forget_rope(_, eps) = eps
-def $forget_rope(n, (FRAGMENT n _ _) :: fragment*) = $forget_rope(n, fragment*)
-def $forget_rope(n, fragment_head :: fragment*) = fragment_head :: $forget_rope(n, fragment*)
-  -- if FRAGMENT n_base _ _ = fragment_head
-  -- if n =/= n_base
-
-relation TakeRopePiece: fragment*; nat; nat ~> bytes; fragment*
-  hint(input %0 %1 %2)
-rule TakeRopePiece/here:
-  ((FRAGMENT n_base n_index bytes) :: fragment*); n_base; n_index ~> bytes; fragment*
-rule TakeRopePiece/rest:
-  (fragment_head :: fragment*); n_base; n_index ~> bytes; (fragment_head :: fragment_rest*)
-  -- if FRAGMENT n_other n_part _ = fragment_head
-  -- if n_other =/= n_base \/ n_part =/= n_index
-  -- TakeRopePiece: fragment*; n_base; n_index ~> bytes; fragment_rest*
-
-relation RopePrefix: fragment*; nat; nat ~> bytes
-  hint(input %0 %1 %2)
-rule RopePrefix/empty: fragment*; n_base; 0 ~> eps
-rule RopePrefix/part:
-  fragment*; n_base; n_count ~> (bytes_prefix ++ bytes_last)
-  -- if $(n_count > 0)
-  -- if n_index = $(n_count - 1)
-  -- TakeRopePiece: fragment*; n_base; n_index ~> bytes_last; fragment_rest*
-  -- RopePrefix: fragment_rest*; n_base; n_index ~> bytes_prefix
-
+;; The compiler emits fragments in order and gives each active interpolation
+;; its own base temporary. ADD writes back to the base and END writes the result.
 rule StringStep/rope-init:
-  frame; ROPE_INIT; (TMP n_base); _; operand; _
-    ~> CONTINUE frame'[.ROPEPARTS = (FRAGMENT n_base 0 bytes) :: $forget_rope(n_base, frame'.ROPEPARTS)]
+  frame; ROPE_INIT; (TMP n_base); _; operand ~> CONTINUE $write(frame', TMP n_base, STRING bytes)
   -- StringOperand: frame; operand ~> frame'; bytes
 
-rule StringStep/rope-add:
-  frame; ROPE_ADD; _; (TMP n_base); operand; extension?
-    ~> CONTINUE frame'[.ROPEPARTS = (FRAGMENT n_base n_index bytes) :: frame'.ROPEPARTS]
+rule StringStep/rope-append:
+  frame; opcode; operand_r; (TMP n_base); operand
+    ~> CONTINUE $write(frame', operand_r, STRING (bytes_prefix ++ bytes))
+  -- if opcode = ROPE_ADD \/ opcode = ROPE_END
+  -- if STRING bytes_prefix = frame.SLOTS[n_base].VALUE
   -- StringOperand: frame; operand ~> frame'; bytes
-  -- if n_index = $ext_value(extension?)
 
-rule StringStep/rope-end:
-  frame; ROPE_END; operand_r; (TMP n_base); operand; extension?
-    ~> CONTINUE $write(frame_clean, operand_r, STRING (bytes_prefix ++ bytes_last))
-  -- StringOperand: frame; operand ~> frame'; bytes_last
-  -- RopePrefix: frame'.ROPEPARTS; n_base; $ext_value(extension?) ~> bytes_prefix
-  -- if frame_clean = frame'[.ROPEPARTS = $forget_rope(n_base, frame'.ROPEPARTS)]
-
-dec $apply_length(frame, operand, slotValue, lengthResult, bool) : transition
 def $apply_length(frame, operand, slotValue, LENGTH n, _) = CONTINUE $write($string_frame(frame, slotValue), operand, INT n)
 ;; strlen(): Passing null to parameter #1 ($string) of type string is deprecated
 def $apply_length(frame, operand, _, NULL_LENGTH, _) = CONTINUE $write(frame', operand, INT 0)
@@ -95,16 +60,8 @@ def $apply_length(frame, _, _, LENGTH_ERROR bytes_type, false) = $raise(frame, $
 def $apply_length(frame, _, slotValue, LENGTH_ERROR bytes_type, true) =
   $raise_strlen(frame, $strlen_type_error(bytes_type), [slotValue])
 
-def $length_result(frame, operand, slotValue, lengthResult) = $apply_length(frame, operand, slotValue, lengthResult, false)
-
 def $call_strlen(frame, operand, [slotValue]) =
   $apply_length(frame, operand, slotValue, $strlen(slotValue, frame.STRICT), true)
-  -- if $known_value(slotValue)
-;; SEND_VAL can transfer a reference from a temporary. Zend's string parameter parser rejects
-;; the wrapper and its type-error message names the referenced value.
-def $call_strlen(frame, _, [REFERENCE n]) =
-  $raise_strlen(frame, $strlen_type_error($value_name(slotValue)), [slotValue])
-  -- if slotValue = $deref(frame, REFERENCE n)
   -- if $known_value(slotValue)
 def $call_strlen(frame, _, slotValue*) = $raise_strlen(frame, bytes_msg, slotValue*)
   -- if |slotValue*| =/= 1

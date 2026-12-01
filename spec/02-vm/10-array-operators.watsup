@@ -3,7 +3,7 @@ def $array_cast(frame, operand_r, slotValue) = CONTINUE $write(frame, operand_r,
 def $array_cast(frame, operand_r, slotValue) =
   CONTINUE $write(frame'[.NEXTARRAY = $(frame.NEXTARRAY + 1)], operand_r,
                   ARRAY_VALUE (FRESH_ARRAY frame.NEXTARRAY) ($cast_entries(slotValue)) eps eps)
-  -- if $simple_value(slotValue) \/ $is_reference(slotValue) \/ $nonnull_host(slotValue)
+  -- if $simple_value(slotValue) \/ $nonnull_host(slotValue)
   -- if frame' = $nan_frame(frame, slotValue, [97, 114, 114, 97, 121])
 
 dec $server_copied_entries(frame, arrayId?, runtimeEntry*) : runtimeEntry*

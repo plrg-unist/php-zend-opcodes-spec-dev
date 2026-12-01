@@ -71,9 +71,6 @@ dec $known_value(slotValue) : bool
 def $known_value(slotValue) = $simple_value(slotValue) \/ $is_array_value(slotValue)
 
 dec $type_check(slotValue, nat) : bool
-def $type_check(UNDEF, n_mask) = $(n_mask \ 2 = 1)
-def $type_check(DEFERRED _, n_mask) = $((n_mask / 2048) \ 2 = 1)
-def $type_check(REFERENCE _, n_mask) = $((n_mask / 1024) \ 2 = 1)
 def $type_check(slotValue, n_mask) = $((n_mask / 128) \ 2 = 1)
   -- if $is_array_value(slotValue)
 def $type_check(slotValue, n_mask) = $((n_mask / n_bit) \ 2 = 1)
@@ -90,8 +87,6 @@ def $gettype(STRING _) = [ 115, 116, 114, 105, 110, 103 ]          ;; string
 def $gettype(STREAM _) = [ 114, 101, 115, 111, 117, 114, 99, 101 ] ;; resource
 def $gettype(slotValue) = [ 97, 114, 114, 97, 121 ]               ;; array
   -- if $is_array_value(slotValue)
-def $gettype(_) = [ 117, 110, 107, 110, 111, 119, 110, 32, 116, 121, 112, 101 ] ;; unknown type
-  -- otherwise
 
 ;; Names used in PHP diagnostics. Boolean literals have distinct names.
 dec $value_name(slotValue) : bytes
@@ -120,7 +115,6 @@ def $is_nan(_) = false
 
 dec $truth(slotValue) : bool
 def $truth(UNDEF) = false
-def $truth(DEFERRED _) = false
 def $truth(NULL) = false
 def $truth(FALSE) = false
 def $truth(TRUE) = true

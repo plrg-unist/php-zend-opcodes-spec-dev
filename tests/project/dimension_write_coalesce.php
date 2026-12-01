@@ -14,3 +14,6 @@ unset($plain);
 $plain ??= $a["cv"];
 echo $i, ":", $w, ":", $x, ":", $y, ":", $plain, "\n";
 echo (int) ($a[$key] === [0 => ["keep" => false, "nil" => "set"], 2 => ["new" => 1]]), "\n";
+
+function oneElement($value) { return [$value]; }
+echo (oneElement($argc)[1] ??= 8), "\n";

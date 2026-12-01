@@ -14,14 +14,6 @@ def $array_insert_at(slotValue_dst, slotValue_value, NUM_DEPRECATED bytes numeri
 def $array_insert_at(_, _, numericResult) = numericResult
   -- otherwise
 
-;; These handlers unwrap a reference key only in CV and VAR operands.
-dec $vm_array_key(frame, opcode, operand, slotValue) : numericResult
-def $vm_array_key(frame, opcode, operand, slotValue) = $illegal_key(opcode, $operand_type_name(slotValue))
-  -- if opcode <- [ADD_ARRAY_ELEMENT, ISSET_ISEMPTY_DIM_OBJ, UNSET_DIM]
-  -- if $is_reference($copy_value(frame, operand, slotValue))
-def $vm_array_key(frame, opcode, operand, slotValue) = $array_key(opcode, operand, slotValue)
-  -- if ~(opcode <- [ADD_ARRAY_ELEMENT, ISSET_ISEMPTY_DIM_OBJ, UNSET_DIM]) \/ ~$is_reference($copy_value(frame, operand, slotValue))
-
 dec $write_array_element(frame, operand, operand, slotValue) : transition
 def $write_array_element(frame, operand_r, UNUSED, slotValue_value) =
   $array_build_result(frame, operand_r, $array_insert($read(frame, operand_r), eps, slotValue_value))
@@ -32,17 +24,16 @@ def $write_array_element(frame, operand_r, operand_key, slotValue_value) =
   -- if $known_value(slotValue_key) \/ (slotValue_key = UNDEF)
   -- if (frame', _) = $read_value(frame, operand_key, slotValue_key)
   -- if (frame'', numericResult) = $dimension_diagnostics(frame',
-       $array_insert_at($read(frame', operand_r), slotValue_value, $vm_array_key(frame', ADD_ARRAY_ELEMENT, operand_key, slotValue_key)))
+       $array_insert_at($read(frame', operand_r), slotValue_value, $array_key(ADD_ARRAY_ELEMENT, operand_key, slotValue_key)))
 def $write_array_element(frame, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
   -- otherwise
 
-;; Zend fetches the value before its key. The reference flag applies only to VAR and CV.
+;; Zend fetches the value before its key. A by-reference element supplies a writable operand.
 dec $array_element_source(frame, operand, nat) : (frame, slotValue)
-def $array_element_source(frame, operand_v, n) = (frame', $copy_value(frame', operand_v, slotValue))
-  -- if $(n \ 2 = 0) \/ $($operand_rank(operand_v) < 4)
-  -- if (frame', slotValue) = $read_operand(frame, operand_v)
+def $array_element_source(frame, operand_v, n) = $read_operand(frame, operand_v)
+  -- if $(n \ 2 = 0)
 def $array_element_source(frame, operand_v, n) = $as_reference(frame, operand_v)
-  -- if $(n \ 2 = 1) /\ $($operand_rank(operand_v) >= 4)
+  -- if $(n \ 2 = 1)
 
 dec $add_array_element(frame, operand, operand, operand, nat) : transition
 def $add_array_element(frame, operand_r, operand_v, operand_key, n) =

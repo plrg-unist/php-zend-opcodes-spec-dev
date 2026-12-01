@@ -10,10 +10,10 @@ def $truth_result(frame, opcode, operand_r, _, b) = $write(frame, operand_r, $ze
 def $truth_branch(frame, opcode, operand_r, operand_a, n, UNDEF) = CONTINUE $branch(frame'', opcode, false, n)
   -- if frame' = $truth_result(frame, opcode, operand_r, UNDEF, false)
   -- if (frame'', _) = $read_operand(frame', operand_a)
-def $truth_branch(frame, opcode, operand_r, operand_a, n, slotValue) = CONTINUE $branch(frame', opcode, b, n)
+def $truth_branch(frame, opcode, operand_r, _, n, slotValue) = CONTINUE $branch(frame', opcode, b, n)
   -- if slotValue =/= UNDEF /\ $truth_known(slotValue)
   -- if b = $truth(slotValue)
-  -- if frame' = $truth_result($truth_frame(frame, slotValue), opcode, operand_r, $copy_value(frame, operand_a, slotValue), b)
+  -- if frame' = $truth_result($truth_frame(frame, slotValue), opcode, operand_r, slotValue, b)
 def $truth_branch(frame, _, _, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
 
 dec $nullish(slotValue) : bool
@@ -36,7 +36,7 @@ def $null_branch(frame, COALESCE, operand_r, _, n, _, slotValue) =
   $write(frame[.PC = n], operand_r, slotValue)
   -- if ~$nullish(slotValue)
 def $null_branch(frame, JMP_NULL, operand_r, operand_a, n, n_mode, slotValue) =
-  $chain_read(frame', operand_a, $(n_mode \ 8))[.PC = n]
+  $chain_read(frame', operand_a, n_mode)[.PC = n]
   -- if $nullish(slotValue)
   -- if frame' = $write(frame, operand_r, $chain_result($(n_mode \ 4)))
 def $null_branch(frame, _, _, _, _, _, _) = frame

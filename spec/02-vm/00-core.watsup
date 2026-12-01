@@ -1,5 +1,4 @@
 syntax outcome = PHP bytes bytes nat | UNSUPPORTED bytes bytes
-syntax fragment = FRAGMENT nat nat bytes
 syntax iteratorPosition = ITER_AT arrayId nat
 syntax foreachIterator = SNAPSHOT nat nat | LIVE nat iteratorPosition iteratorPosition*
 syntax symbolRow = SYMBOL bytes nat
@@ -8,14 +7,14 @@ syntax pendingCall = PENDING_CALL bytes slotValue*
 syntax bodyCacheEntry = CACHED_VALUE bytes nat slotValue
 ;; A DO opline suspends this invocation until its callee returns into DEST.
 syntax callerFrame = {
-  CODE instruction*, POOL poolentry*, PC nat, SLOTS frameSlot*, ROPEPARTS fragment*, ITERATORS foreachIterator*,
+  CODE instruction*, POOL poolentry*, PC nat, SLOTS frameSlot*, ITERATORS foreachIterator*,
   LINE nat, NAMES bytes*, SYMBOLS slotValue, MISSING nat, STRICT bool, TRIES tryregion*,
   BODYKEY bytes, FUNCNAME bytes, ARGC nat, EXTRAARGS slotValue*, PENDING pendingCall*, DEST operand
 }
 dec $owned(slotValue) : frameSlot
 def $owned(slotValue) = { VALUE slotValue, OWNS true }
 syntax frame = {
-  CODE instruction*, OPLINESIZE nat, POOL poolentry*, PC nat, SLOTS frameSlot*, ROPEPARTS fragment*, NEXTARRAY nat, BORROWED borrowedTable*,
+  CODE instruction*, OPLINESIZE nat, POOL poolentry*, PC nat, SLOTS frameSlot*, NEXTARRAY nat, BORROWED borrowedTable*,
   CELLS slotValue*, ITERATORS foreachIterator*, FILE bytes, SCRIPT bytes, LINE nat, NAMES bytes*, SYMBOLS slotValue, MISSING nat,
   PREDEFINED predefinedConstants, CONSTANTS runtimeEntry*, CACHE bodyCacheEntry*, STRICT bool, TRIES tryregion*, STDOUT bytes,
   FUNCTIONS namedBody*, BODYKEY bytes, FUNCNAME bytes, ARGC nat, EXTRAARGS slotValue*, PENDING pendingCall*, CALLERS callerFrame*
@@ -95,11 +94,7 @@ def $raw_read(frame, VAR n) = $slot_value(frame, n)
 dec $read(frame, operand) : slotValue
 def $read(frame, operand) = $cell_value(frame.BORROWED, frame.CELLS, $raw_read(frame, operand))
 
-;; TMP assignment transfers the stored zval, including a reference made by MAKE_REF.
-dec $copy_value(frame, operand, slotValue) : slotValue
-def $copy_value(frame, TMP n, _) = $raw_read(frame, TMP n)
-def $copy_value(_, _, slotValue) = slotValue -- otherwise
-
+;; COPY_TMP preserves writable VAR addresses as well as ordinary TMP values.
 dec $temporary_value(frame, operand) : slotValue
 def $temporary_value(frame, TMP n) = frame.SLOTS[n].VALUE
 def $temporary_value(frame, VAR n) = frame.SLOTS[n].VALUE
@@ -175,7 +170,7 @@ def $protected(TRY n_start n_catch _ n_end, n_pc) =
 dec $raise(frame, bytes) : transition
 dec $raise_strlen(frame, bytes, slotValue*) : transition
 dec $missing_call_arguments(frame, nat, nat, nat) : transition
-dec $length_result(frame, operand, slotValue, lengthResult) : transition
+dec $apply_length(frame, operand, slotValue, lengthResult, bool) : transition
 dec $call_strlen(frame, operand, slotValue*) : transition
 
 dec $store_result(frame, operand, operand, slotValue) : transition
@@ -194,47 +189,42 @@ def $apply_numeric(frame, operand_r, operand_dst, smartbranch?, NUM_DEPRECATED b
 def $apply_numeric(frame, _, _, _, NUM_UNSUPPORTED) = FINISH (UNSUPPORTED frame.STDOUT eps)
 
 dec $post_incdec(frame, operand, operand, slotValue, numericResult) : transition
-dec $unary(frame, opcode, operand, operand, operand, slotValue) : transition
-def $unary(frame, ASSIGN, operand_r, operand_dst, operand_src, slotValue) =
-  $store_result(frame, operand_r, operand_dst, $copy_value(frame, operand_src, slotValue))
+dec $unary(frame, opcode, operand, operand, slotValue) : transition
+def $unary(frame, ASSIGN, operand_r, operand_dst, slotValue) =
+  $store_result(frame, operand_r, operand_dst, slotValue)
   -- if $known_value(slotValue) \/ $host_offset(slotValue)
-def $unary(frame, opcode, operand_r, operand_dst, _, slotValue) =
+def $unary(frame, opcode, operand_r, operand_dst, slotValue) =
   $apply_numeric(frame, operand_r, operand_dst, eps, $numeric_incdec(opcode, slotValue))
   -- if opcode = PRE_INC \/ opcode = PRE_DEC
   -- if $known_value(slotValue)
-def $unary(frame, opcode, operand_r, operand_dst, _, slotValue) =
+def $unary(frame, opcode, operand_r, operand_dst, slotValue) =
   $post_incdec(frame, operand_r, operand_dst, slotValue, $numeric_incdec(opcode, slotValue))
   -- if opcode = POST_INC \/ opcode = POST_DEC
   -- if $known_value(slotValue)
-def $unary(frame, BW_NOT, operand_r, _, _, slotValue) =
+def $unary(frame, BW_NOT, operand_r, _, slotValue) =
   $apply_numeric(frame, operand_r, UNUSED, eps, $bitwise(BW_NOT, slotValue, NULL))
   -- if $known_value(slotValue)
-def $unary(frame, QM_ASSIGN, operand_r, operand_src, _, slotValue) =
-  CONTINUE $write(frame, operand_r, $copy_value(frame, operand_src, slotValue))
+def $unary(frame, QM_ASSIGN, operand_r, _, slotValue) = CONTINUE $write(frame, operand_r, slotValue)
   -- if $known_value(slotValue) \/ $host_offset(slotValue)
-def $unary(frame, FREE, _, _, _, slotValue) = CONTINUE frame
+def $unary(frame, FREE, _, _, slotValue) = CONTINUE frame
   -- if $known_value(slotValue) \/ $host_offset(slotValue)
-def $unary(frame, CHECK_VAR, _, _, _, _) = CONTINUE frame
-def $unary(frame, ECHO, _, _, _, slotValue) = CONTINUE frame'[.STDOUT = frame'.STDOUT ++ $scalar_bytes(slotValue)]
+def $unary(frame, CHECK_VAR, _, _, _) = CONTINUE frame
+def $unary(frame, ECHO, _, _, slotValue) = CONTINUE frame'[.STDOUT = frame'.STDOUT ++ $scalar_bytes(slotValue)]
   -- if $known_value(slotValue)
   -- if frame' = $string_frame(frame, slotValue)
-def $unary(frame, RETURN, _, operand_src, _, slotValue) = $return_result(frame, $copy_value(frame, operand_src, slotValue))
+def $unary(frame, RETURN, _, _, slotValue) = $return_result(frame, slotValue)
   -- if $known_value(slotValue) \/ $host_offset(slotValue)
-def $unary(frame, opcode, operand_r, _, _, slotValue) = CONTINUE $write($truth_frame(frame, slotValue), operand_r, $zend_bool(b))
+def $unary(frame, opcode, operand_r, _, slotValue) = CONTINUE $write($truth_frame(frame, slotValue), operand_r, $zend_bool(b))
   -- if opcode = BOOL \/ opcode = BOOL_NOT
   -- if $truth_known(slotValue)
   -- if b = ($truth(slotValue) = (opcode = BOOL))
-def $unary(frame, GET_TYPE, operand_r, operand_src, _, slotValue) =
+def $unary(frame, GET_TYPE, operand_r, _, slotValue) =
   CONTINUE $write(frame, operand_r, STRING bytes)
-  -- if slotValue_type* = $host_type_values($copy_value(frame, operand_src, slotValue))
+  -- if slotValue_type* = $host_type_values(slotValue)
   -- if bytes :: bytes_rest* = ($gettype(slotValue_type))*
   -- if ~(false <- (bytes = bytes_rest)*)
-def $unary(frame, STRLEN, operand_r, operand_src, _, slotValue) =
-  $length_result(frame, operand_r, slotValue, LENGTH_ERROR $value_name(slotValue))
-  -- if $is_reference($copy_value(frame, operand_src, slotValue))
-def $unary(frame, STRLEN, operand_r, operand_src, _, slotValue) = $length_result(frame, operand_r, slotValue, $strlen(slotValue, frame.STRICT))
+def $unary(frame, STRLEN, operand_r, _, slotValue) = $apply_length(frame, operand_r, slotValue, $strlen(slotValue, frame.STRICT), false)
   -- if $known_value(slotValue)
-  -- if ~$is_reference($copy_value(frame, operand_src, slotValue))
 
 dec $xor_result(frame, operand, slotValue, slotValue) : transition
 def $xor_result(frame, operand_r, slotValue_l, slotValue_r) =
@@ -264,18 +254,8 @@ def $operand_order(opcode, operand_l, operand_h) = (operand_h, operand_l)
 def $operand_order(_, operand_l, operand_h) = (operand_l, operand_h)
   -- otherwise
 
-;; Strict TMP handlers inspect a raw reference or indirect tag. Regular array
-;; entries and CV values compare their dereferenced contents.
-dec $comparison_input(frame, opcode, operand, slotValue) : slotValue
-def $comparison_input(frame, opcode, TMP n, _) = slotValue_raw
-  -- if opcode <- [IS_IDENTICAL, IS_NOT_IDENTICAL, CASE_STRICT]
-  -- if slotValue_raw = frame.SLOTS[n].VALUE
-  -- if $strict_pointer(slotValue_raw)
-def $comparison_input(_, _, _, slotValue) = slotValue -- otherwise
-
 dec $binary_inputs(frame, opcode, operand, operand) : (frame, slotValue, slotValue)
-def $binary_inputs(frame, opcode, operand_a, operand_b) =
-  (frame'', $comparison_input(frame, opcode, operand_l, slotValue_l), $comparison_input(frame', opcode, operand_h, slotValue_h))
+def $binary_inputs(frame, opcode, operand_a, operand_b) = (frame'', slotValue_l, slotValue_h)
   -- if (operand_l, operand_h) = $operand_order(opcode, operand_a, operand_b)
   -- if (frame', slotValue_l) = $read_operand(frame, operand_l)
   -- if (frame'', slotValue_h) = $read_operand(frame', operand_h)
@@ -306,30 +286,20 @@ dec $dim_compound(frame, nat, slotValue, slotValue) : (frame, numericResult)
 dec $compound(frame, operand, operand, operand, nat, slotValue, slotValue) : transition
 dec $array_cast(frame, operand, slotValue) : transition
 
-dec $cast(frame, operand, operand, nat, slotValue) : transition
-def $cast(frame, operand_r, _, n, slotValue) = $apply_numeric(frame, operand_r, UNUSED, eps, $numeric_cast(n, slotValue))
+dec $cast(frame, operand, nat, slotValue) : transition
+def $cast(frame, operand_r, n, slotValue) = $apply_numeric(frame, operand_r, UNUSED, eps, $numeric_cast(n, slotValue))
   -- if n = 4 \/ n = 5
   -- if $known_value(slotValue) /\ $truth_known(slotValue)
-def $cast(frame, operand_r, _, 6, slotValue) =
+def $cast(frame, operand_r, 6, slotValue) =
   CONTINUE $write($string_frame(frame, slotValue), operand_r, STRING $scalar_bytes(slotValue))
   -- if $known_value(slotValue)
-def $cast(frame, operand_r, operand_src, 7, slotValue) = $array_cast(frame, operand_r, $copy_value(frame, operand_src, slotValue))
+def $cast(frame, operand_r, 7, slotValue) = $array_cast(frame, operand_r, slotValue)
   -- if $known_value(slotValue) \/ $nonnull_host(slotValue)
-def $cast(frame, _, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
+def $cast(frame, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
   -- otherwise
 
-;; TYPE_CHECK tests the raw tag first. Mask bit zero matches an undefined CV
-;; without the fetch or warning; otherwise the normal undefined read supplies null.
-dec $type_operand(frame, operand, slotValue, nat) : (frame, slotValue)
-def $type_operand(frame, CV n, UNDEF, n_mask) = $read_value(frame, CV n, UNDEF)
-  -- if $(n_mask \ 2 = 0)
-def $type_operand(frame, CV _, REFERENCE n, n_mask) = (frame, $deref(frame, REFERENCE n))
-  -- if $((n_mask / 1024) \ 2 = 0)
-def $type_operand(frame, _, slotValue, _) = (frame, slotValue)
-  -- otherwise
-
-relation StringStep: frame; opcode; operand; operand; operand; extension? ~> transition
-  hint(input %0 %1 %2 %3 %4 %5)
+relation StringStep: frame; opcode; operand; operand; operand ~> transition
+  hint(input %0 %1 %2 %3 %4)
 
 dec $truth_branch(frame, opcode, operand, operand, nat, slotValue) : transition
 dec $null_branch(frame, opcode, operand, operand, nat, nat, slotValue) : frame
@@ -405,7 +375,7 @@ def $step(frame, opcode, operand_r, operand_a, TARGET n, _, _) =
   $truth_branch(frame, opcode, operand_r, operand_a, n, $read(frame, operand_a))
   -- if opcode <- [JMPZ, JMPNZ, JMPZ_EX, JMPNZ_EX, JMP_SET]
 def $step(frame, opcode, operand_r, operand_a, TARGET n, extension?, _) =
-  CONTINUE $null_branch(frame, opcode, operand_r, operand_a, n, $ext_value(extension?), $copy_value(frame, operand_a, $read(frame, operand_a)))
+  CONTINUE $null_branch(frame, opcode, operand_r, operand_a, n, $ext_value(extension?), $read(frame, operand_a))
   -- if opcode = COALESCE \/ opcode = JMP_NULL
 def $step(frame, opcode, operand_r, operand_a, operand_b, extension?, smartbranch?) =
   $dispatch_step(frame, opcode, operand_r, operand_a, operand_b, extension?, smartbranch?)
@@ -418,18 +388,18 @@ def $step(frame, opcode, operand_r, operand_a, operand_b, extension?, smartbranc
   -- ArrayReadStep: frame; opcode; operand_r; operand_a; operand_b; extension?; smartbranch? ~> transition
 def $step(frame, ASSIGN, operand_r, operand_dst, operand_src, _, _) = transition
   -- if (frame', slotValue) = $read_operand(frame, operand_src)
-  -- if transition = $unary(frame', ASSIGN, operand_r, operand_dst, operand_src, slotValue)
+  -- if transition = $unary(frame', ASSIGN, operand_r, operand_dst, slotValue)
 ;; Compound assignment fetches its right operand before the read/write destination.
 def $step(frame, ASSIGN_OP, operand_r, operand_dst, operand_src, extension?, _) =
   $compound(frame'', operand_r, operand_dst, operand_src, $ext_value(extension?), slotValue_l, slotValue_h)
   -- if (frame', slotValue_h) = $read_operand(frame, operand_src)
   -- if (frame'', slotValue_l) = $read_operand(frame', operand_dst)
-def $step(frame, opcode, operand_r, operand_a, operand_b, _, _) = transition
+def $step(frame, opcode, operand_r, operand_a, _, _, _) = transition
   -- if opcode <- [PRE_INC, PRE_DEC, POST_INC, POST_DEC, BW_NOT, QM_ASSIGN, FREE, CHECK_VAR,
                    ECHO, RETURN, BOOL, BOOL_NOT, GET_TYPE, STRLEN]
   -- if (frame', slotValue) = $read_operand(frame, operand_a)
-  -- if transition = $unary(frame', opcode, operand_r, operand_a, operand_b, slotValue)
-def $step(frame, CAST, operand_r, operand_a, _, extension?, _) = $cast(frame', operand_r, operand_a, $ext_value(extension?), slotValue)
+  -- if transition = $unary(frame', opcode, operand_r, operand_a, slotValue)
+def $step(frame, CAST, operand_r, operand_a, _, extension?, _) = $cast(frame', operand_r, $ext_value(extension?), slotValue)
   -- if (frame', slotValue) = $read_operand(frame, operand_a)
 def $step(frame, BOOL_XOR, operand_r, operand_a, operand_b, _, _) = $xor(frame', operand_r, slotValue_l, slotValue_h)
   -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, BOOL_XOR, operand_a, operand_b)
@@ -440,26 +410,22 @@ def $step(frame, opcode, operand_r, operand_a, operand_b, _, smartbranch?) =
   -- if (frame'', numericResult) = $binary_operation(frame', operand_r = operand_a, opcode, slotValue_l, slotValue_h)
 def $step(frame, TYPE_CHECK, operand_r, operand_a, _, extension?, smartbranch?) =
   CONTINUE $comparison(frame', operand_r, smartbranch?, b)
-  -- if slotValue = $raw_read(frame, operand_a)
   -- if n_mask = $ext_value(extension?)
-  -- if (frame', slotValue') = $type_operand(frame, operand_a, slotValue, n_mask)
-  -- if slotValue_type* = $host_type_values(slotValue')
+  -- if (frame', slotValue) = $read_operand(frame, operand_a)
+  -- if slotValue_type* = $host_type_values(slotValue)
   -- if b :: b_rest* = ($type_check(slotValue_type, n_mask))*
   -- if ~(false <- (b = b_rest)*)
-def $step(frame, opcode, operand_r, operand_a, operand_b, extension?, _) = transition
+def $step(frame, opcode, operand_r, operand_a, operand_b, _, _) = transition
   -- if opcode <- [CONCAT, FAST_CONCAT, ROPE_INIT, ROPE_ADD, ROPE_END]
-  -- StringStep: frame; opcode; operand_r; operand_a; operand_b; extension? ~> transition
+  -- StringStep: frame; opcode; operand_r; operand_a; operand_b ~> transition
 def $step(frame, _, _, _, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
   -- otherwise
 
 dec $observes_host(frame, opcode, operand, operand) : bool
-dec $host_slot(frame, slotValue) : bool
-def $host_slot(frame, slotValue) = $host_offset($deref(frame, slotValue)) -- if $strict_pointer(slotValue)
-def $host_slot(_, slotValue) = $host_offset(slotValue) -- if ~$strict_pointer(slotValue)
 dec $host_operand(frame, operand) : bool
-def $host_operand(frame, CV n) = $host_slot(frame, frame.SLOTS[n].VALUE)
-def $host_operand(frame, TMP n) = $host_slot(frame, frame.SLOTS[n].VALUE)
-def $host_operand(frame, VAR n) = $host_slot(frame, frame.SLOTS[n].VALUE)
+def $host_operand(frame, CV n) = $host_offset($read(frame, CV n))
+def $host_operand(frame, TMP n) = $host_offset($read(frame, TMP n))
+def $host_operand(frame, VAR n) = $host_offset($read(frame, VAR n))
 def $host_operand(_, _) = false -- otherwise
 
 ;; Transfers do not inspect the inherited value. Other handlers listed here
@@ -516,7 +482,7 @@ def $dormant_class(_) = false
 
 dec $execute(unit, bytes, bytes, predefinedConstants, nat) : outcome
 def $execute(UNIT bytes_file n_halt? bytes_auto* (BODY (BODYDECL _ n_flags _ _ _ _ _) (FRAME n _ bytes_cv* _) poolentry* tryregion* _ _ instruction*) namedBody* classDecl*, _, bytes_script, predefinedConstants, n_opline_size)
-  = $run($start_symbols({ CODE instruction*, OPLINESIZE n_opline_size, POOL poolentry*, PC 0, SLOTS (($owned(slotValue))* ++ [$owned(NULL)]), ROPEPARTS eps, NEXTARRAY 0, BORROWED eps,
+  = $run($start_symbols({ CODE instruction*, OPLINESIZE n_opline_size, POOL poolentry*, PC 0, SLOTS (($owned(slotValue))* ++ [$owned(NULL)]), NEXTARRAY 0, BORROWED eps,
            CELLS eps, ITERATORS eps, FILE bytes_file, SCRIPT bytes_script, LINE 0, NAMES bytes_cv*,
            SYMBOLS ARRAY_VALUE SYMBOL_TABLE eps (STORAGE (-9223372036854775808) (MIXED 64 eps) false) eps, MISSING $(|slotValue*|),
            PREDEFINED predefinedConstants, CONSTANTS $initial_constants(bytes_file, n_halt?), CACHE eps, STRICT $(n_flags >= 2147483648), TRIES tryregion*, STDOUT eps,

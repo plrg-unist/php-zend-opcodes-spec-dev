@@ -1,14 +1,3 @@
-;; A mark on any instruction refers to the literal-pool slot for the whole body.
-dec $marks_offset_key(instruction, nat) : bool
-def $marks_offset_key(OPLINE _ _ _ operand _ _ _ _ _ _ b, n) = b /\ operand = (LIT n)
-
-dec $original_string_key(frame, opcode, operand, operand, slotValue) : slotValue
-def $original_string_key(frame, opcode, operand_a, LIT n, _) = $read(frame, LIT $(n + 1))
-  -- if opcode = ISSET_ISEMPTY_DIM_OBJ \/ (opcode = FETCH_DIM_R /\ $key_operand(operand_a) =/= LITERAL_KEY)
-  -- if instruction* = frame.CODE
-  -- if true <- ($marks_offset_key(instruction, n))*
-def $original_string_key(_, _, _, _, slotValue) = slotValue -- otherwise
-
 ;; With a keyed string destination the compiler marks how the writable offset would
 ;; be used. Context zero supplies no error for a successfully converted key.
 def $defined_dimension_context(_, _, UNUSED, _) = true
@@ -84,8 +73,7 @@ rule ApplyStringOffset/reject:
 rule ApplyStringOffset/invalid-key:
   frame; _; (NUM_ERROR bytes) ~> $raise(frame, bytes)
 
-def $query_string_offset(frame, opcode, operand_r, operand_a, operand_k, n, smartbranch?, bytes, slotValue) = transition
-  -- if slotValue_key = $original_string_key(frame, opcode, operand_a, operand_k, slotValue)
+def $query_string_offset(frame, opcode, operand_r, n, smartbranch?, bytes, slotValue_key) = transition
   -- if (frame', numericResult) = $dimension_diagnostics(frame, $string_offset(opcode, slotValue_key))
   -- ApplyStringOffset: frame'; (READ_OFFSET opcode operand_r n smartbranch? bytes); numericResult ~> transition
 

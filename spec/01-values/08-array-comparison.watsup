@@ -104,12 +104,6 @@ def $array_order(comparisonMode, arrayId_l, arrayId_r, slotValue_l, slotValue_r)
   $table_order(comparisonMode[.ACTIVE = arrayId_l :: comparisonMode.ACTIVE], slotValue_l, slotValue_r)
   -- if arrayId_l =/= arrayId_r /\ ~(arrayId_l <- comparisonMode.ACTIVE)
 
-dec $strict_pointer(slotValue) : bool
-def $strict_pointer(REFERENCE _) = true
-def $strict_pointer(ELEMENT_LOCATION _ _) = true
-def $strict_pointer(SYMBOL_LOCATION _ _) = true
-def $strict_pointer(_) = false -- otherwise
-
 dec $typed_host_order(comparisonMode, nat*, slotValue, int) : valueOrder
 def $typed_host_order(comparisonMode, n_type*, FLOAT n, _) = ORDER 1
   -- if $is_nan(FLOAT n) /\ ~(2 <- n_type*) /\ (~comparisonMode.STRICT \/ (32 <- n_type*))
@@ -119,8 +113,6 @@ def $typed_host_order(comparisonMode, n_type*, slotValue, i) = ORDER i
 def $typed_host_order(_, _, _, _) = UNKNOWN_ORDER -- otherwise
 
 dec $deref_order(comparisonMode, slotValue, slotValue) : valueOrder
-def $deref_order(comparisonMode, slotValue_l, slotValue_r) = ORDER 1
-  -- if comparisonMode.STRICT /\ ($strict_pointer(slotValue_l) \/ $strict_pointer(slotValue_r))
 ;; An inherited environment value or finite request timestamp equals itself.
 def $deref_order(_, HOST_OFFSET hostSource, HOST_OFFSET hostSource) = ORDER 0
 def $deref_order(comparisonMode, HOST_OFFSET hostSource_l, HOST_OFFSET hostSource_r) = ORDER 1

@@ -45,25 +45,13 @@ def $illegal_key(opcode, bytes_type) = NUM_ERROR (
     ++ bytes_type ++ $key_error_suffix(opcode))
   -- if opcode =/= UNSET_DIM
 
-syntax keyOperand = LITERAL_KEY | LOCAL_KEY | TEMPORARY_KEY
-dec $key_operand(operand) : keyOperand
-def $key_operand(LIT _) = LITERAL_KEY
-def $key_operand(CV _) = LOCAL_KEY
-def $key_operand(_) = TEMPORARY_KEY
-  -- otherwise
-
-;; Writable fetches use Zend's shared dimension-address helper, which converts
-;; literal strings as well. Direct assignment and unset specialize the literal.
-dec $coerce_literal_key(opcode) : bool
-def $coerce_literal_key(opcode) = opcode = ARRAY_KEY_EXISTS \/ opcode = FETCH_DIM_W \/
-  opcode = FETCH_DIM_RW \/ opcode = FETCH_DIM_UNSET \/ opcode = FETCH_LIST_W
+dec $local_key(operand) : bool
+def $local_key(CV _) = true
+def $local_key(_) = false -- otherwise
 
 ;; The VM reports an undefined-CV warning before passing UNDEF here.
 dec $array_key(opcode, operand, slotValue) : numericResult
-def $array_key(opcode, LIT _, STRING bytes) = NUM_VALUE (STRING bytes)
-  -- if ~$coerce_literal_key(opcode)
-def $array_key(opcode, operand, STRING bytes) = NUM_VALUE $string_array_key(bytes)
-  -- if $coerce_literal_key(opcode) \/ $key_operand(operand) =/= LITERAL_KEY
+def $array_key(_, _, STRING bytes) = NUM_VALUE $string_array_key(bytes)
 def $array_key(_, _, INT i) = NUM_VALUE (INT i)
 def $array_key(_, _, FALSE) = NUM_VALUE (INT 0)
 def $array_key(_, _, TRUE) = NUM_VALUE (INT 1)
@@ -75,19 +63,15 @@ def $array_key(_, _, STREAM n) = NUM_WARNING
         116, 105, 110, 103, 32, 116, 111, 32, 105, 110, 116, 101, 103, 101, 114, 32, 40 ] ++ $digits(n) ++ [ 41 ])
   (NUM_VALUE (INT n))
 def $array_key(UNSET_DIM, _, NULL) = NUM_VALUE (STRING eps)
-def $array_key(UNSET_DIM, CV _, UNDEF) = NUM_VALUE (STRING eps)
-def $array_key(UNSET_DIM, operand, UNDEF) = $illegal_key(UNSET_DIM, $value_name(NULL))
-  -- if $key_operand(operand) =/= LOCAL_KEY
 def $array_key(opcode, _, NULL) = NUM_DEPRECATED ($null_key_message(opcode)) (NUM_VALUE (STRING eps))
   -- if opcode =/= UNSET_DIM
 def $array_key(ARRAY_KEY_EXISTS, _, UNDEF) = NUM_VALUE (STRING eps)
-def $array_key(opcode, CV _, UNDEF) = NUM_VALUE (STRING eps)
-  -- if opcode = INIT_ARRAY \/ opcode = ADD_ARRAY_ELEMENT
+def $array_key(opcode, operand, UNDEF) = NUM_VALUE (STRING eps)
+  -- if opcode <- [INIT_ARRAY, ADD_ARRAY_ELEMENT, UNSET_DIM] /\ $local_key(operand)
 def $array_key(opcode, operand, UNDEF) = $illegal_key(opcode, $value_name(NULL))
-  -- if opcode = INIT_ARRAY \/ opcode = ADD_ARRAY_ELEMENT
-  -- if $key_operand(operand) =/= LOCAL_KEY
+  -- if opcode <- [INIT_ARRAY, ADD_ARRAY_ELEMENT, UNSET_DIM] /\ ~$local_key(operand)
 def $array_key(opcode, _, UNDEF) = NUM_DEPRECATED ($null_key_message(opcode)) (NUM_VALUE (STRING eps))
-  -- if opcode =/= INIT_ARRAY /\ opcode =/= ADD_ARRAY_ELEMENT /\ opcode =/= ARRAY_KEY_EXISTS /\ opcode =/= UNSET_DIM
+  -- if ~(opcode <- [INIT_ARRAY, ADD_ARRAY_ELEMENT, ARRAY_KEY_EXISTS, UNSET_DIM])
 def $array_key(opcode, _, slotValue) = $illegal_key(opcode, $value_name(slotValue))
   -- if $is_array_value(slotValue)
 

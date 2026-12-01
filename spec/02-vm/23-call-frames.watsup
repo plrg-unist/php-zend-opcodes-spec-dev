@@ -1,6 +1,6 @@
 dec $save_caller(frame, operand) : callerFrame
 def $save_caller(frame, operand) = {
-  CODE frame.CODE, POOL frame.POOL, PC frame.PC, SLOTS frame.SLOTS, ROPEPARTS frame.ROPEPARTS,
+  CODE frame.CODE, POOL frame.POOL, PC frame.PC, SLOTS frame.SLOTS,
   ITERATORS frame.ITERATORS, LINE frame.LINE, NAMES frame.NAMES, SYMBOLS frame.SYMBOLS, MISSING frame.MISSING,
   STRICT frame.STRICT, TRIES frame.TRIES, BODYKEY frame.BODYKEY, FUNCNAME frame.FUNCNAME,
   ARGC frame.ARGC, EXTRAARGS frame.EXTRAARGS, PENDING frame.PENDING, DEST operand
@@ -8,7 +8,7 @@ def $save_caller(frame, operand) = {
 
 def $restore_caller(frame, callerFrame, callerFrame_rest*) =
   frame[.CODE = callerFrame.CODE][.POOL = callerFrame.POOL][.PC = callerFrame.PC][.SLOTS = callerFrame.SLOTS]
-       [.ROPEPARTS = callerFrame.ROPEPARTS][.ITERATORS = callerFrame.ITERATORS][.LINE = callerFrame.LINE]
+       [.ITERATORS = callerFrame.ITERATORS][.LINE = callerFrame.LINE]
        [.NAMES = callerFrame.NAMES][.SYMBOLS = callerFrame.SYMBOLS][.MISSING = callerFrame.MISSING]
        [.STRICT = callerFrame.STRICT][.TRIES = callerFrame.TRIES][.BODYKEY = callerFrame.BODYKEY]
        [.FUNCNAME = callerFrame.FUNCNAME][.ARGC = callerFrame.ARGC][.EXTRAARGS = callerFrame.EXTRAARGS]
@@ -35,7 +35,7 @@ def $enter_user(frame, operand_r, bytes_key,
   -- if slotValue_extra* = slotValue_arg*[n_bound : n_extra]
   -- if arrayIndex = STORAGE (-9223372036854775808) (MIXED ($array_capacity(|bytes_cv*|, 8)) eps) false
   -- if frame' = frame[.CODE = instruction*][.POOL = poolentry*][.PC = $receive_start(n_flags, n_bound)]
-                      [.SLOTS = ($owned(slotValue))* ++ [$owned(NULL)]][.ROPEPARTS = eps][.ITERATORS = eps]
+                      [.SLOTS = ($owned(slotValue))* ++ [$owned(NULL)]][.ITERATORS = eps]
                       [.LINE = n_start][.NAMES = bytes_cv*][.SYMBOLS = ARRAY_VALUE SYMBOL_TABLE eps arrayIndex eps]
                       [.MISSING = n_slots][.STRICT = $(n_flags >= 2147483648)][.TRIES = tryregion*]
                       [.BODYKEY = bytes_key][.FUNCNAME = bytes_name][.ARGC = |slotValue_arg*|]

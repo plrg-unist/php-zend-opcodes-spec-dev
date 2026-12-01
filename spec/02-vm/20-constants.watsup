@@ -26,6 +26,11 @@ dec $const_lower(nat) : nat
 def $const_lower(n) = $(n + 32) -- if $(65 <= n) /\ $(n <= 90)
 def $const_lower(n) = n -- otherwise
 
+dec $const_upper(nat) : nat
+def $const_upper(n) = n_upper -- if $(97 <= n) /\ $(n <= 122)
+  -- if n_upper = $(n - 32)
+def $const_upper(n) = n -- otherwise
+
 ;; Return the offset after the final delimiter, or zero if absent.
 dec $constant_last(bytes, nat, nat, nat) : nat
 dec $constant_last_half(bytes, nat, nat, nat, nat, nat, bool) : nat
@@ -49,28 +54,15 @@ def $constant_registered_key(n_char*) = $constant_key(n_char*, $constant_last(n_
   -- if b* = (n_char =/= 0)*
   -- if n_end = $prefix_end(b*, 0, |b*|)
 
-dec $constant_special(bytes) : bytes?
-def $constant_special([116, 114, 117, 101]) = [84, 82, 85, 69]
-def $constant_special([102, 97, 108, 115, 101]) = [70, 65, 76, 83, 69]
-def $constant_special([110, 117, 108, 108]) = [78, 85, 76, 76]
-def $constant_special(_) = eps -- otherwise
-
 dec $unqualified_constant(frame, bytes, constantInfo?) : constantInfo?
-def $unqualified_constant(_, _, constantInfo) = constantInfo
 def $unqualified_constant(frame, bytes, eps) = $table_constant(frame, $halt_key(frame.FILE))
   -- if bytes = $halt_name()
-def $unqualified_constant(frame, n_char*, eps) = $builtin_constant(frame.PREDEFINED, bytes)
-  -- if bytes = $constant_special(($const_lower(n_char))*)
-def $unqualified_constant(_, _, _) = eps -- otherwise
+def $unqualified_constant(_, _, constantInfo?) = constantInfo? -- otherwise
 
 dec $constant_result(bytes, constantInfo?) : numericResult
 def $constant_result(_, CONST_INFO slotValue bytes) = NUM_DEPRECATED bytes (NUM_VALUE slotValue)
 def $constant_result(_, CONST_INFO slotValue eps) = NUM_VALUE slotValue
 def $constant_result(bytes, eps) = NUM_ERROR ([69, 114, 114, 111, 114, 58, 32, 85, 110, 100, 101, 102, 105, 110, 101, 100, 32, 99, 111, 110, 115, 116, 97, 110, 116, 32, 34] ++ bytes ++ [34])
-
-dec $without_initial_slash(bytes) : bytes
-def $without_initial_slash(92 :: bytes) = bytes
-def $without_initial_slash(bytes) = bytes -- otherwise
 
 dec $constant_fallback(frame, bytes, nat, constantInfo?) : constantInfo?
 def $constant_fallback(_, _, _, constantInfo) = constantInfo
@@ -83,22 +75,10 @@ def $constant_expr_lookup(frame, bytes, n_flags, n_end) =
   $constant_fallback(frame, $numeric_tail(bytes, n_end), n_flags, $table_constant(frame, $constant_key(bytes, n_end)))
   -- if $(n_end > 0)
 
-dec $constant_class_name(bytes, nat) : bool
-def $constant_class_name(bytes, n_colon) = true
-  -- if $(n_colon >= 2)
-  -- if n_prev = $(n_colon - 2)
-  -- if bytes[n_prev] = 58
-def $constant_class_name(_, _) = false -- otherwise
-
-dec $constant_expr_bare(frame, bytes, nat, bool) : numericResult
-def $constant_expr_bare(_, _, _, true) = NUM_UNSUPPORTED
-def $constant_expr_bare(frame, bytes, n_flags, false) = $constant_result(bytes, $constant_expr_lookup(frame, bytes, n_flags, n_end))
-  -- if n_end = $constant_last(bytes, 92, 0, |bytes|)
-
+;; A compiled CONSTANT expression carries its resolved global name.
 dec $constant_expr_name(frame, bytes, nat) : (frame, numericResult)
-def $constant_expr_name(frame, bytes, n_flags) = (frame, $constant_expr_bare(frame, bytes_bare, n_flags, $constant_class_name(bytes_bare, n_colon)))
-  -- if bytes_bare = $without_initial_slash(bytes)
-  -- if n_colon = $constant_last(bytes_bare, 58, 0, |bytes_bare|)
+def $constant_expr_name(frame, bytes, n_flags) = (frame, $constant_result(bytes, $constant_expr_lookup(frame, bytes, n_flags, n_end)))
+  -- if n_end = $constant_last(bytes, 92, 0, |bytes|)
 
 dec $constant_deprecated_word(bytes) : bytes?
 dec $constant_declaration_notice(frame, bytes) : frame
@@ -117,10 +97,11 @@ def $constant_deprecated_word(bytes) = bytes_word
   -- if bytes_word <- [[95], [108, 101, 116], [105, 115]]
 def $constant_deprecated_word(_) = eps -- otherwise
 
+;; The predefined literal names are reserved in every letter case.
 dec $register_constant(frame, bytes, slotValue) : frame
 def $register_constant(frame, n_char*, _) = $report(frame, WARNING,
     [67, 111, 110, 115, 116, 97, 110, 116, 32] ++ n_char* ++ [32, 97, 108, 114, 101, 97, 100, 121, 32, 100, 101, 102, 105, 110, 101, 100, 44, 32, 116, 104, 105, 115, 32, 119, 105, 108, 108, 32, 98, 101, 32, 97, 110, 32, 101, 114, 114, 111, 114, 32, 105, 110, 32, 80, 72, 80, 32, 57])
-  -- if n_char* = $halt_name() \/ $constant_special(($const_lower(n_char))*) =/= eps
+  -- if n_char* = $halt_name() \/ $predefined_value(($const_upper(n_char))*, eps) =/= eps
         \/ $table_constant(frame, n_char*) =/= eps
 def $register_constant(frame, bytes, slotValue) =
   frame[.CONSTANTS = frame.CONSTANTS ++ [ITEM (KEY bytes) slotValue]] -- otherwise

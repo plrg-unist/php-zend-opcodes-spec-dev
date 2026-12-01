@@ -247,8 +247,24 @@ fn usage_errors_go_to_stderr() -> io::Result<()> {
 #[test]
 fn option_like_listing_paths_keep_their_spelling() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/project/array_cli_server_keys.zop");
+    // Ordinary compiler output for <?php echo $argv[0];
+    let listing = r#"zend-opcodes
+file "argv.php"
+main
+body - {
+  lines 1 2
+  frame 1 cache 0
+  locals 1 ["argv"]
+  size 3 literals 2 children 0
+  lit[0] = int(0)
+  lit[1] = int(1)
+  code
+    0: T1 = FETCH_DIM_R CV0, lit[0] | line=1
+    1: ECHO T1 | line=1
+    2: RETURN lit[1] | line=2 ext=4294967295
+}
+end
+"#;
     for (name, args) in [
         (
             "-help.zop",
@@ -260,16 +276,13 @@ fn option_like_listing_paths_keep_their_spelling() -> io::Result<()> {
         ),
         ("--json", &["--", "--json"][..]),
     ] {
-        std::fs::copy(&fixture, dir.path().join(name))?;
+        std::fs::write(dir.path().join(name), listing)?;
         let output = Command::new(env!("CARGO_BIN_EXE_zend-opcodes"))
             .current_dir(dir.path())
             .args(args)
             .output()?;
         assert!(output.status.success(), "{output:?}");
-        assert!(
-            output.stdout.starts_with(format!("{name}\n").as_bytes()),
-            "{output:?}"
-        );
+        assert_eq!(output.stdout, name.as_bytes(), "{output:?}");
     }
     Ok(())
 }
