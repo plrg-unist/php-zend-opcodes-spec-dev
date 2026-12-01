@@ -84,25 +84,25 @@ def $scalar_query(frame, opcode, operand_r, _, _, slotValue) =
 def $scalar_query(frame, ISSET_ISEMPTY_DIM_OBJ, operand_r, n, smartbranch?, _) =
   CONTINUE $comparison(frame, operand_r, smartbranch?, $(n \ 2 = 1))
 
-relation ArrayQuery: frame; opcode; operand; operand; nat; smartbranch?; slotValue; slotValue ~> transition
-  hint(input %0 %1 %2 %3 %4 %5 %6 %7)
+relation ArrayQuery: frame; opcode; operand; nat; smartbranch?; slotValue; slotValue ~> transition
+  hint(input %0 %1 %2 %3 %4 %5 %6)
 dec $query_string_offset(frame, opcode, operand, nat, smartbranch?, bytes, slotValue) : transition
 rule ArrayQuery/string:
-  frame; opcode; operand_r; _; n; smartbranch?; (STRING bytes); slotValue_k ~>
+  frame; opcode; operand_r; n; smartbranch?; (STRING bytes); slotValue_k ~>
     $query_string_offset(frame, opcode, operand_r, n, smartbranch?, bytes, slotValue_k)
   -- if opcode =/= ARRAY_KEY_EXISTS
   -- if opcode = ISSET_ISEMPTY_DIM_OBJ \/ $known_value(slotValue_k) \/ slotValue_k = UNDEF
 rule ArrayQuery/array:
-  frame; opcode; operand_r; operand_k; n; smartbranch?; slotValue_a; slotValue_k ~>
-    $converted_lookup(frame, opcode, operand_r, n, smartbranch?, slotValue_a, $array_key(opcode, operand_k, slotValue_k))
+  frame; opcode; operand_r; n; smartbranch?; slotValue_a; slotValue_k ~>
+    $converted_lookup(frame, opcode, operand_r, n, smartbranch?, slotValue_a, $array_key(opcode, slotValue_k))
   -- if $is_array_value(slotValue_a)
   -- if $known_value(slotValue_k) \/ (slotValue_k = UNDEF)
 rule ArrayQuery/host-scalar:
-  frame; ARRAY_KEY_EXISTS; operand_r; _; n; smartbranch?; (HOST_OFFSET hostSource); _ ~>
+  frame; ARRAY_KEY_EXISTS; operand_r; n; smartbranch?; (HOST_OFFSET hostSource); _ ~>
     $scalar_query(frame, ARRAY_KEY_EXISTS, operand_r, n, smartbranch?, slotValue)
   -- if [slotValue] = $host_type_values(HOST_OFFSET hostSource)
 rule ArrayQuery/scalar:
-  frame; opcode; operand_r; _; n; smartbranch?; slotValue_a; _ ~>
+  frame; opcode; operand_r; n; smartbranch?; slotValue_a; _ ~>
     $scalar_query(frame, opcode, operand_r, n, smartbranch?, slotValue_a)
   -- if $simple_value(slotValue_a) \/ (slotValue_a = UNDEF)
     \/ (~$is_array_value(slotValue_a) /\ ~$host_offset(slotValue_a) /\ (opcode = FETCH_DIM_IS \/ opcode = ISSET_ISEMPTY_DIM_OBJ))
@@ -164,14 +164,14 @@ rule ArrayReadStep/dimension:
   -- if (frame', slotValue_a) = $dim_container(frame, opcode, operand_a)
   -- if slotValue_k = $read(frame', operand_k)
   -- if (frame'', _) = $read_value(frame', operand_k, slotValue_k)
-  -- ArrayQuery: frame''; opcode; operand_r; operand_k; $ext_value(extension?);
+  -- ArrayQuery: frame''; opcode; operand_r; $ext_value(extension?);
        smartbranch?; slotValue_a; slotValue_k ~> transition
 rule ArrayReadStep/key-exists:
   frame; ARRAY_KEY_EXISTS; operand_r; operand_k; operand_a; _; smartbranch? ~> transition
   -- if slotValue_k = $read(frame, operand_k)
   -- if (frame', _) = $read_value(frame, operand_k, slotValue_k)
   -- if (frame'', slotValue_a) = $read_operand(frame', operand_a)
-  -- ArrayQuery: frame''; ARRAY_KEY_EXISTS; operand_r; operand_k; 0; smartbranch?;
+  -- ArrayQuery: frame''; ARRAY_KEY_EXISTS; operand_r; 0; smartbranch?;
        slotValue_a; slotValue_k ~> transition
 rule ArrayReadStep/isset-cv:
   frame; ISSET_ISEMPTY_CV; operand_r; operand_a; _; extension?; smartbranch? ~>

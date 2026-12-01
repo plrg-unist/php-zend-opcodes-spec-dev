@@ -13,23 +13,13 @@ def $call_name(frame, INIT_FCALL, n) = bytes -- if LITERAL (STRING bytes) = fram
 def $call_name(frame, INIT_FCALL_BY_NAME, n) = bytes
   -- if LITERAL (STRING bytes) = frame.POOL[$(n + 1)]
 
-dec $open_call(frame, bytes, nat) : transition
-def $open_call(frame, bytes, n) =
-  CONTINUE frame[.PENDING = (PENDING_CALL bytes $empty_slots(n)) :: frame.PENDING]
-
-dec $resolve_call(frame, opcode, bytes, nat, nat, slotValue?) : transition
-def $resolve_call(frame, _, _, n_args, _, STRING bytes) = $open_call(frame, bytes, n_args)
-def $resolve_call(frame, opcode, bytes, n_args, n_cache, eps) =
-  $open_call($cache_body_value(frame, n_cache, STRING bytes), bytes, n_args)
+def $call_init(frame, opcode, LIT n, extension?) =
+  CONTINUE frame[.PENDING = (PENDING_CALL bytes $empty_slots($ext_value(extension?))) :: frame.PENDING]
+  -- if bytes = $call_name(frame, opcode, n)
   -- if opcode = INIT_FCALL \/ bytes = $strlen_name() \/ $call_body(frame.FUNCTIONS, bytes) =/= eps
 ;; Lookup of another by-name target needs the installed function table before
 ;; its argument expressions can run.
-def $resolve_call(frame, _, _, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
-
-def $call_init(frame, opcode, LIT n, extension?) =
-  $resolve_call(frame, opcode, $call_name(frame, opcode, n), $ext_value(extension?), n_cache, $body_cache_lookup(frame, n_cache))
-  -- if n_pc = $(frame.PC - 1)
-  -- if OPLINE _ _ _ _ _ _ n_cache _ _ _ _ = frame.CODE[n_pc]
+def $call_init(frame, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
 
 ;; Zend keeps the argument passing mode in bits 25 and 26 of the type mask.
 dec $argument_mode(ztype) : nat

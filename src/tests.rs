@@ -1086,32 +1086,31 @@ fn execution_checks_reference_and_foreach_shapes() {
 
 #[test]
 fn execution_checks_direct_calls_and_declarations() {
-    let listing = include_str!("../tests/project/call_positional_slots.zop");
+    let wrong_dispatch = include_str!("../tests/project/invalid/call_wrong_dispatch.zop");
+    let listing = wrong_dispatch.replacen("DO_ICALL", "DO_UCALL", 1);
     let mut arena = Arena::new();
     let mut check = |text: &str| {
         let unit = parse_zop(&mut arena, text).unwrap();
         validate_unit(&arena, &unit)
     };
-    check(listing).unwrap();
+    check(&listing).unwrap();
+    let declaration = &listing[listing.find("function \"f\"").unwrap()..];
+    assert!(check(&listing.replacen("end\n", declaration, 1)).is_err());
     for (original, invalid) in [
-        ("function \"digits\"", "function \"Digits\""),
+        ("function \"f\"", "function \"F\""),
         (
-            "function \"difference\"\nbody \"difference\"",
-            "function \"digits\"\nbody \"digits\"",
-        ),
-        (
-            "function \"digits\"\nbody \"digits\"",
+            "function \"f\"\nbody \"f\"",
             "function \"strlen\"\nbody \"strlen\"",
         ),
-        ("arg \"b\" type(0)", "arg \"x\" type(0)"),
-        ("args 2 required 2", "args 2 required 3"),
-        ("INIT_FCALL 144", "INIT_FCALL 145"),
-        ("INIT_FCALL 144", "INIT_FCALL 128"),
-        ("ext=2 cache=0", "ext=2"),
-        ("ext=2 cache=0", "ext=2 cache=1"),
-        ("SEND_VAL lit[1], 2", "SEND_VAL lit[1], 0"),
-        ("SEND_VAL lit[1], 2", "T0 = SEND_USER lit[1], 2"),
-        ("4: ECHO T0", "4: JMP @2"),
+        ("arg \"x\" type(0)", "arg \"other\" type(0)"),
+        ("args 1 required 1", "args 1 required 2"),
+        ("INIT_FCALL 96", "INIT_FCALL 97"),
+        ("INIT_FCALL 96", "INIT_FCALL 80"),
+        ("ext=1 cache=0", "ext=1"),
+        ("ext=1 cache=0", "ext=1 cache=1"),
+        ("SEND_VAL lit[1], 1", "SEND_VAL lit[1], 0"),
+        ("SEND_VAL lit[1], 1", "T0 = SEND_USER lit[1], 1"),
+        ("3: ECHO T0", "3: JMP @1"),
         ("CV0 = RECV 1, 1022", "CV0 = RECV 2, 1022"),
         ("CV0 = RECV 1, 1022", "NOP"),
     ] {
@@ -1121,8 +1120,8 @@ fn execution_checks_direct_calls_and_declarations() {
         );
     }
     let by_name = listing
-        .replacen("INIT_FCALL 144", "INIT_FCALL_BY_NAME _", 1)
-        .replacen("lit[1] = int(3)", "lit[1] = \"digits\"", 1);
+        .replacen("INIT_FCALL 96", "INIT_FCALL_BY_NAME _", 1)
+        .replacen("lit[1] = int(1)", "lit[1] = \"f\"", 1);
     assert!(check(&by_name).is_err());
     check(&by_name.replacen("DO_UCALL", "DO_FCALL_BY_NAME", 1)).unwrap();
 }

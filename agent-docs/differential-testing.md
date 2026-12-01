@@ -2,7 +2,7 @@
 
 The [printer and loader tests](extension-testing.md) exercise the full codec corpus. The [semantics suite](../scripts/test_semantics.py) compares executions within the [agreed runtime scope](semantics-scope.md).
 
-Use hand-written `.zop` fixtures when they help isolate opcode patterns Zend's compiler can produce. Introduce a pattern the compiler cannot produce only for a concrete reason, such as exercising an otherwise uncovered spec rule or testing a loader diagnostic. Report each such fixture to the user with its purpose and any difference from Zend. Execution results on these patterns may differ from Zend. [Execution scope](../design-docs/scope.md) · [Audit of existing fixtures](handwritten-opcode-audit.md)
+Prefer PHP-source fixtures and retire handwritten listings wherever compiled tests can cover the intended behavior. For each `.zop` proposed for retention, state what it checks and why a PHP-source case or an existing test cannot serve that purpose. A pattern the compiler cannot produce needs a concrete reason, such as exercising an otherwise uncovered spec rule or testing a loader diagnostic. Report each such fixture to the user with its purpose and any difference from Zend. Execution results on these patterns may differ from Zend. [Execution scope](../design-docs/scope.md) · [Audit of existing fixtures](handwritten-opcode-audit.md)
 
 ## Spec executable and differential suite
 

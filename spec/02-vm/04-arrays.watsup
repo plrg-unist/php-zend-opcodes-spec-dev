@@ -24,7 +24,7 @@ def $write_array_element(frame, operand_r, operand_key, slotValue_value) =
   -- if $known_value(slotValue_key) \/ (slotValue_key = UNDEF)
   -- if (frame', _) = $read_value(frame, operand_key, slotValue_key)
   -- if (frame'', numericResult) = $dimension_diagnostics(frame',
-       $array_insert_at($read(frame', operand_r), slotValue_value, $array_key(ADD_ARRAY_ELEMENT, operand_key, slotValue_key)))
+       $array_insert_at($read(frame', operand_r), slotValue_value, $array_key(ADD_ARRAY_ELEMENT, slotValue_key)))
 def $write_array_element(frame, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
   -- otherwise
 

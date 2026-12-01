@@ -173,7 +173,7 @@ def $write_array_dimension(frame, dimensionWrite, slotValue_array) =
   -- if slotValue_key = $read(frame, dimensionWrite.KEY)
   -- if $known_value(slotValue_key) \/ (slotValue_key = UNDEF)
   -- if (frame', _) = $read_value(frame, dimensionWrite.KEY, slotValue_key)
-  -- if (frame'', numericResult) = $dimension_diagnostics(frame', $array_key(dimensionWrite.OP, dimensionWrite.KEY, slotValue_key))
+  -- if (frame'', numericResult) = $dimension_diagnostics(frame', $array_key(dimensionWrite.OP, slotValue_key))
 def $write_array_dimension(frame, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
 
 dec $write_key_notice(frame, operand) : frame

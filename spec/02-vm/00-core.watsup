@@ -4,7 +4,7 @@ syntax foreachIterator = SNAPSHOT nat nat | LIVE nat iteratorPosition iteratorPo
 syntax symbolRow = SYMBOL bytes nat
 syntax frameSlot = { VALUE slotValue, OWNS bool }
 syntax pendingCall = PENDING_CALL bytes slotValue*
-syntax bodyCacheEntry = CACHED_VALUE bytes nat slotValue
+syntax constantCacheEntry = CACHED_CONSTANT bytes nat bytes
 ;; A DO opline suspends this invocation until its callee returns into DEST.
 syntax callerFrame = {
   CODE instruction*, POOL poolentry*, PC nat, SLOTS frameSlot*, ITERATORS foreachIterator*,
@@ -16,7 +16,7 @@ def $owned(slotValue) = { VALUE slotValue, OWNS true }
 syntax frame = {
   CODE instruction*, OPLINESIZE nat, POOL poolentry*, PC nat, SLOTS frameSlot*, NEXTARRAY nat, BORROWED borrowedTable*,
   CELLS slotValue*, ITERATORS foreachIterator*, FILE bytes, SCRIPT bytes, LINE nat, NAMES bytes*, SYMBOLS slotValue, MISSING nat,
-  PREDEFINED predefinedConstants, CONSTANTS runtimeEntry*, CACHE bodyCacheEntry*, STRICT bool, TRIES tryregion*, STDOUT bytes,
+  PREDEFINED predefinedConstants, CONSTANTS runtimeEntry*, CACHE constantCacheEntry*, STRICT bool, TRIES tryregion*, STDOUT bytes,
   FUNCTIONS namedBody*, BODYKEY bytes, FUNCNAME bytes, ARGC nat, EXTRAARGS slotValue*, PENDING pendingCall*, CALLERS callerFrame*
 }
 syntax transition = CONTINUE frame | FINISH outcome

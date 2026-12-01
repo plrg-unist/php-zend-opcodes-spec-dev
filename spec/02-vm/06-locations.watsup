@@ -233,7 +233,7 @@ def $fetch_owned(frame, _, operand_r, operand_a, UNUSED, slotValue) =
   $capture_server_append(frame, operand_r, operand_a, slotValue, $server_next_entry(frame, slotValue))
   -- if $server_array(slotValue)
 def $fetch_owned(frame, opcode, operand_r, operand_a, operand_k, slotValue) =
-  $fetch_converted(frame', opcode, operand_r, operand_a, slotValue, $array_key(opcode, operand_k, slotValue_k))
+  $fetch_converted(frame', opcode, operand_r, operand_a, slotValue, $array_key(opcode, slotValue_k))
   -- if operand_k =/= UNUSED
   -- if slotValue_k = $read(frame, operand_k)
   -- if (frame', _) = $read_value(frame, operand_k, slotValue_k)
