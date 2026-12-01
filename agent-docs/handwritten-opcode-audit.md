@@ -1,6 +1,6 @@
 # Compiler reachability of hand-written opcode fixtures
 
-This audit covers the 173 hand-written `.zop` fixtures present at commit `a87705e`. It compared their instructions, operands, literals, cache metadata and control flow with the pinned PHP 8.6 compiler and OPcache. The counts below describe that snapshot. Of the 173 audited listings, 111 remain. Five belong to the original group of 63 with an impossible operation. Four of those five remain in the semantics manifest, and the frame-boundary fixture runs in the loader suites. [Retirement decisions](handwritten-operation-replacements.md#retired-execution-fixtures) · [Fixture inventory](handwritten-opcode-fixtures.md) · [Compiler pin and profiles](fixture-compilation.md) · [Execution scope](../design-docs/scope.md)
+This audit covers the 173 hand-written `.zop` fixtures present at commit `a87705e`. It compared their instructions, operands, literals, cache metadata and control flow with the pinned PHP 8.6 compiler and OPcache. The counts below describe that snapshot. Of the 173 audited listings, 62 remain. Five belong to the original group of 63 with an impossible operation. Four of those five remain in the semantics manifest, and the frame-boundary fixture runs in the loader suites. [Retirement decisions](handwritten-operation-replacements.md#retired-execution-fixtures) · [Fixture inventory](handwritten-opcode-fixtures.md) · [Compiler pin and profiles](fixture-compilation.md) · [Execution scope](../design-docs/scope.md)
 
 | Finding | Fixtures |
 | --- | ---: |
@@ -18,9 +18,9 @@ A compiler witness establishes that Zend can emit the pattern even if ordinary s
 
 ## Superglobals
 
-**55 listings read a superglobal directly through a named compiled-variable slot (`CV`) in main.** Zend emits a global variable fetch such as `FETCH_R "_SERVER"` and supplies the result to the following operation. A `static` declaration or a `catch` variable can create a CV with that spelling, but a subsequent ordinary read still uses the global fetch. The 55 comprise 11 array fixtures, 18 dimension writes, 18 reference fixtures, seven server comparisons and `main_cli_slots.zop`. [Compiler variable lookup](../../php-src/Zend/zend_compile.c#L2963) · [Indirect variable access in main](../../php-src/Zend/Optimizer/zend_cfg.c#L403) · [Local read in a hand-written fixture](../tests/project/array_cli_host.zop)
+**55 listings read a superglobal directly through a named compiled-variable slot (`CV`) in main.** Zend emits a global variable fetch such as `FETCH_R "_SERVER"` and supplies the result to the following operation. A `static` declaration or a `catch` variable can create a CV with that spelling, but a subsequent ordinary read still uses the global fetch. The 55 comprise 11 array fixtures, 18 dimension writes, 18 reference fixtures, seven server comparisons and `main_cli_slots.zop`. [Compiler variable lookup](../../php-src/Zend/zend_compile.c#L2963) · [Indirect variable access in main](../../php-src/Zend/Optimizer/zend_cfg.c#L403) · [Compiled server count](../tests/project/array_cli_host.php)
 
-Seven `server_compare_*.zop` fixtures have complete PHP replacements using `$sourceServer = $_SERVER`. Those replacements reproduced Zend's stdout, stderr and status and the spec's outcome in both profiles. Other fixtures use the artificial CV together with another unproducible pattern. For example, two foreach listings execute a body effect between the reset and first fetch. The compiler fetches an element before executing the body. [Server comparison](../tests/project/server_compare_order.zop) · [Compiled foreach rebind](../tests/project/ref_server_foreach_rebind.php) · [Foreach compilation](../../php-src/Zend/zend_compile.c#L6724)
+Seven `server_compare_*.zop` fixtures have complete PHP replacements using `$sourceServer = $_SERVER`. Those replacements reproduced Zend's stdout, stderr and status and the spec's outcome in both profiles. Other fixtures use the artificial CV together with another unproducible pattern. For example, two foreach listings execute a body effect between the reset and first fetch. The compiler fetches an element before executing the body. [Server comparison](../tests/project/server_compare_order.php) · [Compiled foreach rebind](../tests/project/ref_server_foreach_rebind.php) · [Foreach compilation](../../php-src/Zend/zend_compile.c#L6724)
 
 ## Findings that change what a fixture demonstrates
 
@@ -31,15 +31,15 @@ Seven `server_compare_*.zop` fixtures have complete PHP replacements using `$sou
 | References and result slots | Several listings manufacture a raw reference in a `T` temporary. The compiler emits a `V` result for `MAKE_REF`. Another fixture stores a post-increment's old value into the same CV being incremented, a result-slot optimization Zend explicitly excludes. | [Compiled by-value return](../tests/project/call_value_temporaries.php) · [Reference result convention](../../php-src/Zend/zend_compile.c#L2332) · [Post-increment exclusion](../../php-src/Zend/Optimizer/dfa_pass.c#L348) |
 | Switch fallback and host data | `server_clock_dispatch_types.zop` uses switches as pure type tests and bypasses the loose comparisons. A PHP version produced the same native text, but the spec reached `UNSUPPORTED` at the genuine loose comparison of unknown clock data. The hand-written fixture therefore cannot establish the spec outcome for that PHP program. | [Compiled clock switch](../tests/project/server_clock_float_switch.php) · [Fallback comparisons](../../php-src/Zend/zend_compile.c#L6956) |
 | Constant names and caches | Some audited listings shared an entry across unrelated constant names, or gave a fetch a display name unrelated to its lookup literal. These could return the wrong binding or change which deprecation was emitted. Valid source can still observe caching of a namespace fallback at a repeated instruction. | [Compiled constant lookups](../tests/project/constant_existence.php) · [Compiler-produced namespace case](../tests/project/review_constant_namespace_cache.php) |
-| Array literals and dispatch tables | The compiler builds a nonempty switch or match table for its dispatch instruction. Several audited listings also read that table as ordinary array data, exposing byte displacements or a hand-set cursor. Other fixtures preseed a nonempty immutable array with an exhausted cursor. OPcache resets its cursor when it freezes the array. | [Jump-table decision](semantics-abstraction-review.md#3-native-byte-offsets-in-switch-and-match-tables) · [Table construction](../../php-src/Zend/zend_compile.c#L7254) · [Immutable literal cursor](../tests/project/literal_copy_cursor_immutable.zop) · [OPcache persistence](../../php-src/ext/opcache/zend_persist.c#L100) |
+| Array literals and dispatch tables | The compiler builds a nonempty switch or match table for its dispatch instruction. Several audited listings also read that table as ordinary array data, exposing byte displacements or a hand-set cursor. Two retired fixtures started a nonempty immutable array with an exhausted cursor. OPcache resets its cursor when it freezes the array. | [Jump-table decision](semantics-abstraction-review.md#3-native-byte-offsets-in-switch-and-match-tables) · [Table construction](../../php-src/Zend/zend_compile.c#L7254) · [Cursor fixture retirements](#php-replacements-for-the-54-fixtures-with-impossible-setup) · [OPcache persistence](../../php-src/ext/opcache/zend_persist.c#L100) |
 
-The corresponding **mutable** cursor example has a compiler witness. PHP created a six-entry mixed array with two holes, exhausted its cursor with `end()` and `next()`, and preserved the table through a `stdClass` cast and an array constant. Ordinary compilation then emitted the mutable literal used by the loop, which printed `acefghxy\n`. Another PHP prelude supplied the exact NaN payload and negative zero in `binary64_payloads.zop`, reproducing all 12 material instructions. That listing belongs to the codec suite. [Mutable cursor fixture](../tests/project/literal_copy_cursor_mutable.zop) · [Object-to-array conversion](../../php-src/Zend/zend_hash.c#L3573) · [Binary64 fixture](../tests/project/binary64_payloads.zop)
+The corresponding **mutable** cursor has a compiler witness. The separate mutable fixture remains for later review, with both of its PHP source programs recorded below. Another PHP prelude supplied the exact NaN payload and negative zero in `binary64_payloads.zop`, reproducing all 12 material instructions. That listing belongs to the codec suite. [Mutable cursor fixture and source](#mutable-cursor-fixture-for-later-review) · [Object-to-array conversion](../../php-src/Zend/zend_hash.c#L3573) · [Binary64 fixture](../tests/project/binary64_payloads.zop)
 
 ## Purpose and coverage
 
 The 37 files under `tests/project/invalid/` at the audit baseline each checked a specific loader diagnostic. Two further malformed input variants exercised jump displacements outside the signed field width in otherwise loadable listings. The Rust validator tests the signed limits. The compiled string match also tests forward overflow at an instruction size of 1,073,741,824 bytes. The Rust unit tests also use handwritten input for codec and structural validation. One CLI integration test derives an executable constant-name lookup. Compiling `echo opline_size_bytes;` reproduced its tested fetch and echo. [Rejection fixtures](../tests/project/invalid/) · [Loader test procedure](extension-testing.md) · [CLI test](../tests/cli.rs#L158)
 
-The former 56-byte jump-table fixture read a private table as a PHP array. A compiled `match` now exercises arm selection at that size. The literal-first `MUL` fixture tests execution of the supplied operand order. The dormant oversized call runs in the native loader and Rust round-trip suites to test field boundaries without allocating the frame. The immutable cursor fixture isolates how copying differs with literal mutability. [PHP match fixture](../tests/project/string_match.php) · [Operand-order decision](semantics-abstraction-review.md#8-mul-operand-order) · [Frame boundary](../tests/project/call_frame_bounds.zop) · [Literal mutability](semantics-abstraction-review.md#9-literal-array-immutability)
+The former 56-byte jump-table fixture read a private table as a PHP array. A compiled `match` now exercises arm selection at that size. The literal-first `MUL` fixture tests execution of the supplied operand order. The dormant oversized call runs in the native loader and Rust round-trip suites to test field boundaries without allocating the frame. Compiled PHP observes how an immutable copy preserves deleted slots. [PHP match fixture](../tests/project/string_match.php) · [Operand-order decision](semantics-abstraction-review.md#8-mul-operand-order) · [Frame boundary](../tests/project/call_frame_bounds.zop) · [Literal mutability](semantics-abstraction-review.md#9-literal-array-immutability)
 
 At the audit baseline, the cumulative suite passed 1,028 cases and covered all 4,739 structured spec instructions. The 269 PHP and 46 PHPT fixtures covered 4,505 instructions. The remaining 234 depended on hand-written listings. The suite used 172 of the 173 audited files. The binary64 listing runs in the codec suite. [Coverage procedure](differential-testing.md#spec-coverage) · [Codec suite](extension-testing.md)
 
@@ -49,17 +49,19 @@ Removing all 118 confirmed listings from the audited suite without replacements 
 
 ## PHP replacements for the 54 fixtures with impossible setup
 
-At `caa700c`, 46 of these 54 listings read `_SERVER` directly from a main compiled-variable slot. PHP emits a global fetch. Removing all 54 cases without replacements reduced coverage from 4,490 to 4,378 structured instructions. Temporary PHP replacements for 47 fixtures passed their current manifest expectations in both profiles. Combining those 94 executions with the retained cases covered all 4,490 instructions. The 47 include `array_operator_host_union.zop` and exclude the seven listed below. [Per-fixture inventory](handwritten-opcode-fixtures.md) · [Differential test procedure](differential-testing.md#spec-coverage)
+The suite now uses PHP source for 51 of these 54 fixtures. Two cursor fixtures were retired and `constant_reserved_names.zop` remains until milestone 4D. The final 47 replacements retain the output prefixes for all 26 unsupported cases and the fixed stdout, stderr and exit-status checks for 16 successful cases. Diagnostics cite the new PHP source lines. An empty-array rebinding case and the provisional mutable-cursor regression cover the two cursor rules that would otherwise be lost in the combined change. The 474 manifest cases cover all 4,485 spec instructions across both compiler profiles. [Test manifest](../tests/semantics.json) · [Mutable cursor fixture](#mutable-cursor-fixture-for-later-review) · [Replacement inventory](handwritten-opcode-fixtures.md)
 
-| Fixtures outside the batch of 47 | Count | Evidence and proposed treatment |
+At `caa700c`, 46 of these 54 listings read `_SERVER` directly from a main compiled-variable slot. PHP emits a global fetch. Removing all 54 cases without replacements reduced coverage from 4,490 to 4,378 structured instructions. Temporary PHP replacements for 47 fixtures passed the manifest expectations at that revision in both profiles. Combining those 94 executions with the retained cases covered all 4,490 instructions. The 47 include `array_operator_host_union.zop` and exclude the seven listed below. [Per-fixture inventory](handwritten-opcode-fixtures.md) · [Differential test procedure](differential-testing.md#spec-coverage)
+
+| Fixtures outside the batch of 47 | Count | Evidence and disposition |
 | --- | ---: | --- |
-| `cursor_layout_rebind.zop` | 1 | Compiled PHP advances a by-reference loop to each chosen key, makes a copy with a hole, rebinds the iterated variable, and prints the remaining keys. Both profiles reproduce `\|xy\|y\|\n`. This tests where a live iterator resumes. The old listing presets the internal cursors of three immutable literals. Adding the PHP replacement to the 47 preserves full coverage. [Listing](../tests/project/cursor_layout_rebind.zop) |
+| `cursor_layout_rebind.zop` | 1 | Compiled PHP advances a by-reference loop to each chosen key, makes a copy with a hole, rebinds the iterated variable, and prints the remaining keys. Both profiles reproduce `\|xy\|y\|\n`. The same PHP case rebinds a live loop to an empty array and checks that the old array’s remaining key is skipped. The old listing preset the internal cursors of three immutable literals. The suite now runs this PHP replacement. [Rebinding test](../tests/project/cursor_layout_rebind.php) |
 | `dimension_write_server_append_unknown.zop`, `dimension_write_server_compound_time.zop` | 2 | In both profiles the compiled PHP replacements produced the same warning prefix on Zend and the spec using `/test.php` as the source filename. Each prints its marker (`A` or `T`) and the undefined-variable warning on line 2 before the spec stops as unsupported. Both listings have been replaced with PHP sources and their manifest rows use literal stdout strings. [Append case](../tests/project/dimension_write_server_append_unknown.php) · [Compound case](../tests/project/dimension_write_server_compound_time.php) · [Prefix comparison](../scripts/test_semantics.py#L387) |
 | `array_operator_host_updates.zop` | 1 | Both this listing and `array_operator_host_union.zop` have been replaced with PHP source. The first checks the complete array-update output and the second checks the `11111|` prefix before the spec needs host information. The comparisons in both compiled listings already carry Zend’s finalized operand order. [Completed case](../tests/project/array_operator_host_updates.php) · [Unsupported case](../tests/project/array_operator_host_union.php) · [Binary operand reads](../spec/02-vm/00-core.watsup#L247) |
-| `foreach_seeded_cursor.zop`, `literal_copy_cursor_immutable.zop` | 2 | The intended comparison depends on a nonempty immutable literal starting with an exhausted cursor. OPcache resets the cursor before freezing it. Native PHP using `end()` and `next()` on mutable arrays reproduced both outputs, `defghx!!!\n` and a single newline. The current spec stops at those builtin calls. The mutable sources exercise real cursor behavior. The paired literals isolate the effect of immutability on an artificial initial state. [Seeded loop](../tests/project/foreach_seeded_cursor.zop) · [Paired-literal decision](semantics-abstraction-review.md#9-literal-array-immutability) · [OPcache cursor reset](../../php-src/ext/opcache/zend_persist.c#L100) |
-| `constant_reserved_names.zop` | 1 | PHP reproduces the complete diagnostic sequence and final lookup with `define()`. The optimized listing emits `DECLARE_CONST` and passes. The ordinary listing calls `define()`, planned for 4D. Ordinary `const` declarations cover several names, while attempting `const fAlSe = 11` fails during compilation. [Reserved names](../tests/project/constant_reserved_names.zop) · [Milestone 4D](semantics-roadmap.md#targets-and-acceptance) |
+| `foreach_seeded_cursor.zop`, `literal_copy_cursor_immutable.zop` | 2 | Both were retired because they start a nonempty immutable literal with an exhausted cursor. OPcache resets that cursor when freezing the literal. Excluding the two together at `f61cd99` left 948 passing executions covering all 4,485 spec instructions. PHP using `end()` and `next()` on mutable arrays can reproduce both outputs. An existing PHP fixture separately demonstrates why immutable copies preserve deleted slots. After inserting the string keys `x` and `y`, `key($a)` returned `null` for the optimized literal with two holes and `'x'` for a dense literal with the same entries. The native codec suite runs that fixture in both profiles, and the semantics suite can adopt it when its array builtins are supported. [PHP fixture](../tests/project/cursor_layout_folded_holes.phpt) · [Copy rule](../spec/01-values/10-array-updates.watsup#L226) · [OPcache cursor reset](../../php-src/ext/opcache/zend_persist.c#L100) |
+| `constant_reserved_names.zop` | 1 | Keep the listing until milestone 4D, then replace it with PHP using `define()`. The optimized listing emits `DECLARE_CONST` and already reproduces the complete diagnostic sequence and final lookup. The ordinary listing calls `define()`, which 4D adds to the spec. Ordinary `const` declarations cover several names, while attempting `const fAlSe = 11` fails during compilation. [Reserved names](../tests/project/constant_reserved_names.zop) · [Milestone 4D](semantics-roadmap.md#targets-and-acceptance) |
 
-Three cases in the 47 needed source tests that preserve an intermediate state as well as the output. For `ref_server_pending_compound.zop` and `ref_server_saturated.zop`, take a reference to the relevant server key, unset the reference variable, copy the array and write another key to separate the copy. Compound assignment or append then reaches the original rule. For `ref_server_write_only.zop`, assign the value of a referenced unknown server entry to the key being probed before checking its existence and rebinding it. [Writable server entries](../spec/02-vm/06-locations.watsup#L185) · [Compound assignment](../spec/02-vm/07-dimension-writes.watsup#L94) · [Append at the maximum key](../spec/02-vm/07-dimension-writes.watsup#L150)
+Three cases in the 47 needed source tests that preserve an intermediate state as well as the output. The compound-assignment and saturated-append fixtures take a reference to the relevant server key, unset the reference variable, copy the array and write another key to separate the copy. The write-only fixture assigns the value of a referenced unknown server entry to the key being checked, tests its existence and rebinds it. [Compound-assignment fixture](../tests/project/ref_server_pending_compound.php) · [Saturated append fixture](../tests/project/ref_server_saturated.php) · [Write-only fixture](../tests/project/ref_server_write_only.php) · [Writable server entries](../spec/02-vm/06-locations.watsup#L185) · [Compound assignment](../spec/02-vm/07-dimension-writes.watsup#L94) · [Append at the maximum key](../spec/02-vm/07-dimension-writes.watsup#L150)
 
 The spec accepts the source filename and the CLI invocation path independently. A temporary native test extension supplied `/test.php` before PHP built `$argv`, used it for the four CLI server path entries, and supplied it as the opened filename before source compilation. In both profiles, executing PHP source and replaying its listing from different temporary paths gave `/test.php` for `$argv[0]`, `$_SERVER['argv'][0]`, the server paths, `__FILE__` and the warning. `__DIR__` was `/` and an extra script argument retained its value. With `file "/test.php"` in the handwritten append fixture, Zend and the spec produced identical warning prefixes. An earlier probe with a repository-relative name also matched direct PHP, listing replay and the spec in both profiles. [PHP's CLI arguments](../../php-src/main/php_variables.c#L682) · [Zend's compiled filename](../../php-src/Zend/zend_language_scanner.l#L578) · [Spec execution inputs](../spec/02-vm/00-core.watsup#L473)
 
@@ -67,9 +69,71 @@ All three fixture formats now use the fixed paths. ZOP omits the `file` header. 
 
 ## Four combinations remain open
 
-These are the four listings with neither a compiler witness for the combination nor a confirmed impossible component. Some of the 118 confirmed listings also contain individual operations whose reachability remains open. For example, a direct superglobal read establishes that a reference fixture has impossible setup even when the compiler could conceivably leave the same writable temporary live across other instructions. [Writable reference fixture](../tests/project/ref_server_saturated.zop)
+These are the four listings with neither a compiler witness for the combination nor a confirmed impossible component. Some of the 118 confirmed listings also contain individual operations whose reachability remains open. For example, a direct superglobal read establishes that a reference fixture has impossible setup even when the compiler could conceivably leave the same writable temporary live across other instructions. [Original fixture assessment](handwritten-opcode-fixtures.md#references-involving-the-server-array)
 
 - PHP reproduced all the expected output and a writable literal comparison in optimized code. The full sequence of mutable literal comparisons remains unverified. [Array comparisons](../tests/project/array_compare_literals.zop)
 - A PHP function return supplied a writable temporary for an element access. The unresolved combination is a compiled-variable read into a writable temporary via `QM_ASSIGN`, immediately followed by the writable element access. [Temporary dimension write](../tests/project/dimension_write_temporary.zop)
 - Zend emitted the individual branches and a literal `ADD`. Their particular combination with a skipped addition and an unreachable echo after return remains open. [Standalone branches](../tests/project/standalone_branches.zop)
 - Compilation reproduced the shared array graph 18 levels deep, both indexed reads, and the identity comparison. The open question is whether a `COUNT` can directly consume that same deep literal and feed its result to `ECHO`. [Shared array graph](../tests/project/shared_array_fanout.zop)
+
+## Mutable cursor fixture for later review
+
+Keep `literal_copy_cursor_mutable.zop` provisionally and revisit it with the 14 compiler-witnessed fixtures. Zend’s ordinary compiler emitted the entire listing from the PHP programs below. The first loop still prints `acefghxy` after copying a mutable mixed literal with an exhausted cursor. In the second case, deleting key `4` leaves two entries and an exhausted cursor at physical position 3. Inserting `skipped` and `x` converts the packed array to a mixed table. The rebinding loop prints only `x`. Moving the cursor to the number of surviving entries, 2, would print `skippedx`. Zend can prepare this state in a standalone PHP fixture. The current opcode spec stops at the `next()` call in both compiler profiles. [Compiler-emitted fixture](../tests/project/literal_copy_cursor_mutable.zop) · [Cursor compaction](../spec/01-values/15-table-positions.watsup#L33)
+
+To regenerate the fixture, save the first fragment as `prepare.php` and set the native CLI’s `auto_prepend_file` to its absolute path. The object constants let the compiler reuse the prepared arrays with their cursors and deleted slots.
+
+```php
+<?php
+$mixed = array_fill_keys(range('a', 'h'), true);
+unset($mixed['b'], $mixed['d']);
+end($mixed);
+next($mixed);
+define('MIXED_HOLDER', (object) $mixed);
+const MIXED_INPUT = (array) MIXED_HOLDER;
+
+$packed = [7, 8, 9, 10, 11];
+unset($packed[1]);
+next($packed);
+next($packed);
+unset($packed[3]);
+define('PACKED_HOLDER', (object) ['items' => $packed]);
+const PACKED_PROPERTIES = (array) PACKED_HOLDER;
+const PACKED_INPUT = PACKED_PROPERTIES['items'];
+```
+
+Execute the second fragment with OPcache disabled and the native exporter enabled. Set `zend_opcodes.output` to the destination listing. [Exporter invocation](../README.md)
+
+```php
+<?php
+$replacement = MIXED_INPUT;
+$replacement['x'] = true;
+$replacement['y'] = true;
+$array = [0];
+$first = true;
+foreach ($array as $key => &$value) {
+    if ($first) {
+        $first = false;
+        $array = $replacement;
+        unset($replacement);
+        continue;
+    }
+    echo $key;
+}
+echo "\n";
+unset($value);
+
+$replacement = PACKED_INPUT;
+unset($replacement[4]);
+$replacement['skipped'] = 8;
+$replacement['x'] = 10;
+$array = ['start' => 0];
+foreach ($array as $key => &$value) {
+    if ($key === 'start') {
+        $array = $replacement;
+        unset($replacement);
+    } else {
+        echo $key;
+    }
+}
+echo "\n";
+```
