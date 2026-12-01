@@ -244,18 +244,8 @@ def $operand_rank(TMP _) = 2
 def $operand_rank(VAR _) = 4
 def $operand_rank(CV _) = 8
 
-;; MUL reads its operands in listing order. The instructions below model
-;; the operand swap Zend can perform when it installs their handlers.
-dec $operand_order(opcode, operand, operand) : (operand, operand)
-def $operand_order(opcode, operand_l, operand_h) = (operand_h, operand_l)
-  -- if opcode <- [BW_OR, BW_AND, BW_XOR, BOOL_XOR, IS_IDENTICAL, IS_NOT_IDENTICAL, IS_EQUAL, IS_NOT_EQUAL]
-  -- if $($operand_rank(operand_l) < $operand_rank(operand_h))
-def $operand_order(_, operand_l, operand_h) = (operand_l, operand_h)
-  -- otherwise
-
-dec $binary_inputs(frame, opcode, operand, operand) : (frame, slotValue, slotValue)
-def $binary_inputs(frame, opcode, operand_a, operand_b) = (frame'', slotValue_l, slotValue_h)
-  -- if (operand_l, operand_h) = $operand_order(opcode, operand_a, operand_b)
+dec $binary_inputs(frame, operand, operand) : (frame, slotValue, slotValue)
+def $binary_inputs(frame, operand_l, operand_h) = (frame'', slotValue_l, slotValue_h)
   -- if (frame', slotValue_l) = $read_operand(frame, operand_l)
   -- if (frame'', slotValue_h) = $read_operand(frame', operand_h)
 
@@ -401,11 +391,11 @@ def $step(frame, opcode, operand_r, operand_a, _, _, _) = transition
 def $step(frame, CAST, operand_r, operand_a, _, extension?, _) = $cast(frame', operand_r, $ext_value(extension?), slotValue)
   -- if (frame', slotValue) = $read_operand(frame, operand_a)
 def $step(frame, BOOL_XOR, operand_r, operand_a, operand_b, _, _) = $xor(frame', operand_r, slotValue_l, slotValue_h)
-  -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, BOOL_XOR, operand_a, operand_b)
+  -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, operand_a, operand_b)
 def $step(frame, opcode, operand_r, operand_a, operand_b, _, smartbranch?) =
   $apply_numeric(frame'', operand_r, UNUSED, smartbranch?, numericResult)
   -- if binaryKind = $binary_kind(opcode)
-  -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, opcode, operand_a, operand_b)
+  -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, operand_a, operand_b)
   -- if (frame'', numericResult) = $binary_operation(frame', operand_r = operand_a, opcode, slotValue_l, slotValue_h)
 def $step(frame, TYPE_CHECK, operand_r, operand_a, _, extension?, smartbranch?) =
   CONTINUE $comparison(frame', operand_r, smartbranch?, b)

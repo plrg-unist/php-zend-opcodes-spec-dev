@@ -52,7 +52,7 @@ def $dispatch_step(frame, opcode, operand_r, operand_l, operand_h, _, smartbranc
   $apply_numeric(frame', operand_r, UNUSED, smartbranch?,
                  $operate(COMPARISON, $case_comparison(opcode), slotValue_l, slotValue_h, frame'))
   -- if opcode = CASE \/ opcode = CASE_STRICT
-  -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, opcode, operand_l, operand_h)
+  -- if (frame', slotValue_l, slotValue_h) = $binary_inputs(frame, operand_l, operand_h)
 def $dispatch_step(frame, opcode, _, operand_subject, LIT n, EXT_TARGET n_default, _) =
   $host_dispatch(frame, opcode, zval, n_default, $host_type_values(HOST_OFFSET hostSource))
   -- if HOST_OFFSET hostSource = $read(frame, operand_subject)
