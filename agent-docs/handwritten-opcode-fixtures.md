@@ -109,7 +109,7 @@ The **exclusive steps** column counts structured spec instructions exercised by 
 
 | Listing | Finding | Observation | Evidence | Exclusive steps |
 | --- | --- | --- | --- | ---: |
-| [global_empty_table.zop](../tests/project/global_empty_table.zop) | Setup | PHP reproduced the full 22-opcode sequence and output. Only the listing header is synthetic, repeating an activation of _SERVER that CLI already performed before compilation. | [php_cli.c L934](../../php-src/sapi/cli/php_cli.c#L934) · [php_variables.c L934](../../php-src/main/php_variables.c#L934) · [unit.c L70](../ext/unit.c#L70) | 2 |
+| `global_empty_table.zop` · [PHP replacement](../tests/project/global_empty_table.php) | Setup | PHP reproduced the full 22-opcode sequence and output. The former listing's header repeated the activation of `_SERVER` that the CLI performs before compilation. | [php_cli.c L934](../../php-src/sapi/cli/php_cli.c#L934) · [php_variables.c L934](../../php-src/main/php_variables.c#L934) · [unit.c L70](../ext/unit.c#L70) | 2 |
 | `main_cli_slots.zop` | Operation | `CHECK_VAR` directly probes local slots named for the CLI superglobals. | [Superglobal access](handwritten-opcode-audit.md#superglobals) · [zend_compile.c L2963](../../php-src/Zend/zend_compile.c#L2963) · [zend_optimizer.c L190](../../php-src/Zend/Optimizer/zend_optimizer.c#L190) · [dfa_pass.c L777](../../php-src/Zend/Optimizer/dfa_pass.c#L777) | 0 |
 | `reference_construct_tmp_key.zop` | Both | A raw reference from `MAKE_REF` V is copied into T and passed as the `INIT_ARRAY` key. | [zend_compile.c L2653](../../php-src/Zend/zend_compile.c#L2653) · [zend_inference.c L2709](../../php-src/Zend/Optimizer/zend_inference.c#L2709) · [dfa_pass.c L1331](../../php-src/Zend/Optimizer/dfa_pass.c#L1331) | 1 |
 | `reference_ops_last_owner.zop` | Operation | Four ASSIGN_REFs mark a writable array element as a function-returned reference. The list or dimension fetch actually supplied the reference. | [zend_compile.c L3684](../../php-src/Zend/zend_compile.c#L3684) · [optimize_func_calls.c L88](../../php-src/Zend/Optimizer/optimize_func_calls.c#L88) | 0 |
@@ -182,7 +182,7 @@ The **exclusive steps** column counts structured spec instructions exercised by 
 
 ## Structural rejection fixtures
 
-Each listing below has one malformed manifest row and a native diagnostic expectation. The runners check rejection before execution. [Native loader test](extension-testing.md)
+Keep all 37 listings as `.zop` fixtures. Each supplies malformed opcode input, has one malformed manifest row and pins the native loader diagnostic. The runners check rejection before execution. [Native loader test](extension-testing.md)
 
 | Listing | Structural check | Expected diagnostic |
 | --- | --- | --- |

@@ -331,7 +331,7 @@
   {"fixture": "project/environment_numeric_equality.php", "expect": "unsupported", "stdout": [110, 117, 109, 101, 114, 105, 99, 124]},
   {"fixture": "project/environment_overwrites.phpt"},
   {"fixture": "project/environment_unordered_recursion.php", "expect": "unsupported", "stdout": [117, 110, 111, 114, 100, 101, 114, 101, 100, 124]},
-  {"fixture": "project/global_empty_table.zop"},
+  {"fixture": "project/global_empty_table.php", "stdout": "7:0:1\n", "stderr": "", "exit_status": 0},
   {"fixture": "project/global_hidden_numeric_cv.php"},
   {"fixture": "project/global_snapshot_compare.phpt"},
   {"fixture": "project/global_startup_order.phpt"},

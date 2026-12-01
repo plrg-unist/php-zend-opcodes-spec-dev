@@ -1,15 +1,9 @@
-;; The CLI activates _SERVER before the compilation unit is loaded.
-dec $lazy_global_names(bytes*) : bytes*
-def $lazy_global_names(eps) = eps
-def $lazy_global_names([95, 83, 69, 82, 86, 69, 82] :: bytes*) = $lazy_global_names(bytes*)
-def $lazy_global_names(bytes_name :: bytes*) = bytes_name :: $lazy_global_names(bytes*)
-  -- if bytes_name =/= [95, 83, 69, 82, 86, 69, 82]
-
-;; argv and argc precede registration of the request arrays.
-def $global_names(bytes*) =
+;; The CLI initializes these seven globals before compilation. The unit records
+;; additional globals in activation order.
+def $global_names(bytes_auto*) =
   [ [97, 114, 103, 118], [97, 114, 103, 99],
     [95, 71, 69, 84], [95, 80, 79, 83, 84], [95, 67, 79, 79, 75, 73, 69],
-    [95, 70, 73, 76, 69, 83], [95, 83, 69, 82, 86, 69, 82] ] ++ $lazy_global_names(bytes*)
+    [95, 70, 73, 76, 69, 83], [95, 83, 69, 82, 86, 69, 82] ] ++ bytes_auto*
 
 def $initial_global([97, 114, 103, 118], bytes_script) = $cli_argv(bytes_script) ;; argv
 def $initial_global([97, 114, 103, 99], _) = INT 1 ;; argc
