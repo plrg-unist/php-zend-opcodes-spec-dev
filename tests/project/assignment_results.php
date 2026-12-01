@@ -13,6 +13,8 @@ $equal = $x < $y;
 if ($less) { echo "less"; }
 if ($equal) { echo "wrong"; } else { echo "equal"; }
 if ($high < $low) { echo "wrong"; } else { echo "greater"; }
+$name = "x";
+echo ($$name = 2), ":", ++$$name, ":", ($$name = 9), ":", $x, "\n";
 $empty = "";
 echo $empty, "\n";
 $nothing = null;

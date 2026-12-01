@@ -14,7 +14,19 @@ echo (int) isset($user), ":", $created, ":", $old, "\n";
 $user = 7;
 $created = 9;
 echo $GLOBALS["user"], ":", $GLOBALS["created"], ":", $old, "\n";
+function rebindUser() {
+    global $user;
+    $alias =& $user;
+    unset($user);
+    $user = 20;
+    echo $user, ":", $alias, ":";
+    global $user;
+    $user = 30;
+    echo $alias, ":", $GLOBALS["user"], "\n";
+}
+rebindUser();
 --EXPECT--
 2:0:1
 0:4:4
 7:9:9
+20:7:30:30

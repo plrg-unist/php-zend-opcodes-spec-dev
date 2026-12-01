@@ -10,3 +10,8 @@ $packed = [$n, $n + 1];
 $sparse = [2 => "a", 6 => "b"];
 $joined = [...[], ...$packed, ...$sparse, ...$packed];
 echo (int) ($joined === [1, 2, "a", "b", 1, 2]), "/", count($joined), "\n";
+$empty = [$n];
+unset($empty[0]);
+$spread = [$n, 2, ...$empty];
+$spread[] = "tail";
+echo (int) ($spread === [$n, 2, "tail"]), "\n";

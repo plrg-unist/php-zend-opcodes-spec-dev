@@ -17,3 +17,6 @@ $bytes = "x\0" . $argc;
 if (in_array($bytes, ["x\0", "x\01", "x\x001"]) && !in_array($bytes, ["x"])) {
     echo "binary\n";
 }
+$infinity = $argc ? INF : 1;
+$nan = $argc ? NAN : 0;
+echo (int) in_array($infinity, ["INF"]), (int) in_array($nan, ["NAN"]), "\n";

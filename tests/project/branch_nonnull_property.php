@@ -1,3 +1,4 @@
 <?php
+$receiver = defined("BRANCH_EMPTY_ARRAY") ? [] : $argc;
 echo "O";
-echo $argc?->property;
+echo $receiver?->property;
