@@ -485,5 +485,15 @@
   {"fixture": "project/invalid/missing_literal.zop", "expect": "malformed"},
   {"fixture": "project/invalid/concat_literal.zop", "expect": "malformed"},
   {"fixture": "project/invalid/rope_result_overlap.zop", "expect": "malformed"},
-  {"fixture": "project/invalid/missing_target.zop", "expect": "malformed"}
+  {"fixture": "project/invalid/missing_target.zop", "expect": "malformed"},
+  {"fixture": "project/call_mixed_parameter.php", "exit_status": 255},
+  {"fixture": "project/host_offset_keys.php", "exit_status": 255},
+  {"fixture": "project/host_offset_keys.php", "inputs": {"constants": {"HOST_KEY_TEST_MODE": "nonempty"}},
+   "expect": "unsupported", "stdout": "lookup|"},
+  {"fixture": "project/host_offset_keys.php", "inputs": {"constants": {"HOST_KEY_TEST_MODE": "missing-key-warning"}},
+   "expect": "unsupported", "stdout": "lookup|"},
+  {"fixture": "project/host_offset_keys.php", "inputs": {"constants": {"HOST_KEY_TEST_MODE": "float-key"}},
+   "expect": "unsupported", "stdout": "lookup|"},
+  {"fixture": "project/host_offset_keys.php", "inputs": {"constants": {"HOST_KEY_TEST_MODE": "undefined-key"}},
+   "expect": "unsupported", "stdout": "lookup|\nWarning: Undefined variable $missing in /test.php on line 9\n"}
 ]

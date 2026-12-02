@@ -11,9 +11,8 @@ rule ListFetch/scalar:
   -- if bytes_msg = [ 67, 97, 110, 110, 111, 116, 32, 117, 115, 101, 32 ] ++
     $operand_type_name(slotValue_a) ++ [ 32, 97, 115, 32, 97, 114, 114, 97, 121 ]
 rule ListFetch/array:
-  frame; operand_r; slotValue_a; slotValue_k ~> transition
+  frame; operand_r; slotValue_a; slotValue_k ~> $array_query(frame, FETCH_DIM_R, operand_r, 0, eps, slotValue_a, slotValue_k)
   -- if $is_array_value(slotValue_a)
-  -- ArrayQuery: frame; FETCH_DIM_R; operand_r; 0; eps; slotValue_a; slotValue_k ~> transition
 
 ;; Each fetch copies an element and leaves the RHS available for the next one.
 rule DestructureStep/read:

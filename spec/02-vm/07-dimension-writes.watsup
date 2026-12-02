@@ -170,7 +170,7 @@ def $write_array_dimension(frame, dimensionWrite, slotValue_server) =
 def $write_array_dimension(frame, dimensionWrite, slotValue_array) =
   $converted_write_key(frame'', dimensionWrite, slotValue_array, numericResult)
   -- if dimensionWrite.KEY =/= UNUSED
-  -- if slotValue_key = $read(frame, dimensionWrite.KEY)
+  -- if slotValue_key = $offset_key(dimensionWrite.OP, slotValue_array, $read(frame, dimensionWrite.KEY))
   -- if $known_value(slotValue_key) \/ (slotValue_key = UNDEF)
   -- if (frame', _) = $read_value(frame, dimensionWrite.KEY, slotValue_key)
   -- if (frame'', numericResult) = $dimension_diagnostics(frame', $array_key(dimensionWrite.OP, slotValue_key))
@@ -184,12 +184,13 @@ def $write_key_notice(frame, operand) = frame'
 
 dec $invalid_dimension_scalar(slotValue) : bool
 def $invalid_dimension_scalar(slotValue) =
-  ~$is_array_value(slotValue) /\ $scalar_type_bit(slotValue) =/= 64
+  ~$is_array_value(slotValue) /\ ~$host_offset(slotValue) /\ $scalar_type_bit(slotValue) =/= 64
   /\ ~$nullish(slotValue) /\ slotValue =/= FALSE
 
 dec $unset_scalar_dimension(frame, slotValue) : transition
 def $unset_scalar_dimension(frame, slotValue) = CONTINUE $false_array_frame(frame, slotValue)
   -- if $nullish(slotValue) \/ slotValue = FALSE
+def $unset_scalar_dimension(frame, HOST_OFFSET _) = FINISH (UNSUPPORTED frame.STDOUT eps)
 ;; Error: Cannot unset offset in a non-array variable
 def $unset_scalar_dimension(frame, slotValue) = $raise(frame,
   [ 69, 114, 114, 111, 114, 58, 32, 67, 97, 110, 110, 111, 116, 32, 117, 110, 115, 101, 116, 32,
@@ -250,7 +251,7 @@ def $after_dimension_data(CONTINUE frame, operand_v, operand_r) =
 def $after_dimension_data(FINISH outcome, _, _) = FINISH outcome
 
 def $dimension_write_step(frame, UNSET_DIM, _, operand_a, operand_k, _) =
-  $write_container(frame', { OP UNSET_DIM, DEST operand_a, KEY operand_k, RHS UNUSED, RESULT UNUSED, EXT 0 }, slotValue)
+  $write_container(frame', { OP UNSET_DIM, DEST operand_a, KEY operand_k, RHS UNUSED, RESULT UNUSED, EXT 0 }, $container_type(slotValue))
   -- if slotValue = $read(frame, operand_a)
   -- if frame' = $dimension_container_notice(frame, UNSET_DIM, operand_a, slotValue)
 def $dimension_write_step(frame, opcode, operand_r, operand_a, operand_k, n) =

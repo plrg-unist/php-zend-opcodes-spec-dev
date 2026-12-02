@@ -102,12 +102,11 @@ def $call_attribute_needed(opcode, operand, n_flags) =
 dec $invoke_call(frame, opcode, operand, bytes, slotValue*, body?) : transition
 def $invoke_call(frame, opcode, operand_r, bytes, slotValue*, body) =
   $enter_user(frame, operand_r, bytes, body, slotValue*)
-  -- if opcode =/= DO_ICALL
   -- if BODY (BODYDECL _ n_flags _ _ _ _ _) _ _ _ _ _ _ = body
   -- if ~$call_attribute_needed(opcode, operand_r, n_flags)
-def $invoke_call(frame, opcode, operand_r, bytes, slotValue*, eps) =
+def $invoke_call(frame, _, operand_r, bytes, slotValue*, eps) =
   $call_strlen(frame, operand_r, slotValue*)
-  -- if opcode =/= DO_UCALL /\ bytes = $strlen_name()
+  -- if bytes = $strlen_name()
 def $invoke_call(frame, _, _, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
 
 def $call_do(frame, opcode, operand_r) =
@@ -116,12 +115,11 @@ def $call_do(frame, opcode, operand_r) =
 
 ;; Arguments already occupy the callee's parameter CVs on entry. Reaching
 ;; RECV again through a jump checks the current invocation's argument count.
-def $call_recv(frame, _, n) = $missing_call_arguments(frame, frame.ARGC, n_required, n_declared)
+def $call_recv(frame, n, _) = $missing_call_arguments(frame, frame.ARGC, n_required, n_declared)
   -- if $(n > frame.ARGC)
   -- if BODY (BODYDECL _ _ _ _ _ (ARGS n_declared n_required _ _) _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
-def $call_recv(frame, _, n) = CONTINUE frame
+;; The listing defaults an omitted mask to Zend's MAY_BE_ANY (1022).
+def $call_recv(frame, n, operand_mask) = CONTINUE frame
   -- if $(n <= frame.ARGC)
-  -- if BODY (BODYDECL _ _ _ _ _ (ARGS _ _ _ arginfo*) _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
-  -- if n_param = $(n - 1)
-  -- if ARG _ (MASK 0) _ = arginfo*[n_param]
+  -- if operand_mask <- [UNUSED, IMM 1022]
 def $call_recv(frame, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise

@@ -30,7 +30,7 @@ dec $call_send(frame, opcode, operand, nat) : transition
 dec $call_check_arg(frame, nat) : transition
 dec $call_fetch_arg(frame, opcode, operand, operand, operand, extension?) : transition
 dec $call_do(frame, opcode, operand) : transition
-dec $call_recv(frame, operand, nat) : transition
+dec $call_recv(frame, nat, operand) : transition
 
 dec $global_names(bytes*) : bytes*
 dec $initial_global(bytes, bytes) : slotValue
@@ -303,7 +303,7 @@ dec $dimension_write_step(frame, opcode, operand, operand, operand, nat) : trans
 dec $reference_step(frame, opcode, operand, operand, operand, nat) : transition
 dec $foreach_step(frame, opcode, operand, operand, operand, extension?) : transition
 dec $foreach_input(frame, opcode, operand) : bool
-;; Iteration and destructuring of a scalar can report its type without its bytes.
+;; A scalar container can report its type without its host-provided value.
 dec $container_type(slotValue) : slotValue
 def $container_type(HOST_OFFSET hostSource) = slotValue
   -- if [slotValue] = $host_type_values(HOST_OFFSET hostSource)
@@ -327,7 +327,7 @@ def $step(frame, opcode, operand_r, operand_a, operand_b, extension?, _) =
   -- if opcode <- [FETCH_FUNC_ARG, FETCH_DIM_FUNC_ARG]
 def $step(frame, opcode, operand_r, _, _, _, _) = $call_do(frame, opcode, operand_r)
   -- if opcode <- [DO_ICALL, DO_UCALL, DO_FCALL, DO_FCALL_BY_NAME]
-def $step(frame, RECV, operand_r, IMM n, _, _, _) = $call_recv(frame, operand_r, n)
+def $step(frame, RECV, _, IMM n, operand_mask, _, _) = $call_recv(frame, n, operand_mask)
 def $step(frame, COPY_TMP, operand_r, operand_src, _, _, _) =
   CONTINUE $write(frame, operand_r, $temporary_value(frame, operand_src))
 def $step(frame, JMP, _, TARGET n, _, _, _) = CONTINUE frame[.PC = n]
@@ -424,19 +424,15 @@ def $handles_host_input(opcode) = ($binary_kind(opcode) =/= eps) \/
   (opcode <- [ASSIGN, ASSIGN_OP, ASSIGN_REF, MAKE_REF, SEPARATE, COPY_TMP, QM_ASSIGN, FREE, FE_FREE, CHECK_VAR, UNSET_CV, CONCAT, FAST_CONCAT,
               RETURN, SEND_VAL, SEND_VAL_EX, SEND_VAR, SEND_VAR_EX, SEND_VAR_NO_REF_EX, SEND_FUNC_ARG, SEND_USER, FETCH_FUNC_ARG, FETCH_DIM_FUNC_ARG,
               TYPE_CHECK, GET_TYPE, COUNT, CAST, CASE, CASE_STRICT, ISSET_ISEMPTY_CV, INIT_ARRAY, ADD_ARRAY_ELEMENT, BIND_GLOBAL,
+              FETCH_DIM_R, FETCH_DIM_IS, ISSET_ISEMPTY_DIM_OBJ, ARRAY_KEY_EXISTS, UNSET_DIM,
               FE_RESET_R, FE_RESET_RW, FE_FETCH_RW, FETCH_LIST_W, SWITCH_LONG, SWITCH_STRING, MATCH])
 dec $host_type_suffices(frame, opcode, operand, operand) : bool
 def $host_type_suffices(frame, opcode, operand_a, _) = true
   -- if opcode = COALESCE \/ opcode = JMP_NULL
   -- if $nonnull_host($read(frame, operand_a))
-def $host_type_suffices(frame, ARRAY_KEY_EXISTS, _, operand_a) = true
-  -- if HOST_OFFSET hostSource = $read(frame, operand_a)
-  -- if [slotValue] = $host_type_values(HOST_OFFSET hostSource)
 def $host_type_suffices(frame, FETCH_LIST_R, operand_a, _) = true
   -- if slotValue = $container_type($read(frame, operand_a))
   -- if $simple_value(slotValue) \/ slotValue = UNDEF
-def $host_type_suffices(frame, UNSET_DIM, operand_a, _) = true
-  -- if STRING _ = $read(frame, operand_a)
 def $host_type_suffices(_, _, _, _) = false -- otherwise
 
 def $observes_host(frame, opcode, operand_a, operand_b) = ~$host_type_suffices(frame, opcode, operand_a, operand_b)
