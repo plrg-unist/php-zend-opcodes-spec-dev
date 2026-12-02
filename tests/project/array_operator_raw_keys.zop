@@ -6,8 +6,8 @@ body - {
   locals 5 ["joined", "server", "integer", "raw", "history"]
   size 40 literals 19 children 0
   lit[0] = array#0(0 => null, "1" => "text"; next=7)
-  lit[1] = array(1 => "integer", "1" => "ignored")
-  lit[2] = array(0 => null, "1" => "text", 1 => "integer")
+  lit[1] = array(1 => refcounted("integer"), "1" => "ignored")
+  lit[2] = array(0 => null, "1" => "text", 1 => refcounted("integer"))
   lit[3] = "X"
   lit[4] = int(7)
   lit[5] = "\x0a"
@@ -17,11 +17,11 @@ body - {
   lit[9] = int(7)
   lit[10] = "_SERVER"
   lit[11] = "\x0a"
-  lit[12] = array(1 => "text")
+  lit[12] = array(1 => refcounted("text"))
   lit[13] = array-ref(0)
   lit[14] = int(0)
   lit[15] = "\x0a"
-  lit[16] = array(1 => "text"; next=5; cursor=1)
+  lit[16] = array(1 => refcounted("text"); next=5; cursor=1)
   lit[17] = "\x0a"
   lit[18] = int(1)
   code

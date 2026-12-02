@@ -2,7 +2,7 @@
 
 ## Agreed boundary
 
-- Keep the full [opcode syntax](../spec/00-syntax.watsup). Specify the opcode patterns Zend's compiler can produce in one finalized unit, including functions, methods, closures and conditional declarations. Both compiler profiles supply inputs. [Execution scope](../design-docs/scope.md) · [Hand-written fixtures](differential-testing.md)
+- Keep the full [opcode syntax](../spec/00-syntax.watsup). Specify the structurally valid opcode patterns Zend's compiler can produce in one finalized unit, including functions, methods, closures and conditional declarations. Both compiler profiles supply inputs. If a compiler or optimizer bug emits a structurally invalid instruction, treat the listing as malformed. Its behavior on Zend is outside the execution scope. [Execution scope](../design-docs/scope.md) · [Hand-written fixtures](differential-testing.md)
 - Exclude runtime compilation of source and loading additional units, including through an autoloader. A dynamically selected call can still resolve to a body in the unit or a supported builtin. [Zend include and eval](../../php-src/Zend/zend_execute.c#L5354)
 - Run one fresh CLI request with fixed initial settings. Supply stdin bytes followed by EOF and collect stdout and stderr separately. The logical filename in the unit is available as data. Filesystem, network, process environment, clock and host randomness are outside scope. Include selected builtins whose behavior can be expressed within the model.
 - Exclude host resource limits and allocator measurements. A runner deadline can fail a test run. If either side times out, the comparison has no final PHP outcome from that side.
@@ -20,6 +20,8 @@
 ## Choosing what to model
 
 Automatic cycle collection is an approved standing abstraction. Preserve outgoing owners from unreachable cycles until an explicit collection or cleanup removes them. Model last-owner destruction, explicit collection on the actual spec heap and request shutdown under their own rules. Use default Zend for differential testing. Report newly observable effects on explicit collection counts, object destructors, weak references, weak maps or exit status when those features enter. Decide separately whether implementation telemetry in `gc_status()` belongs in scope. [Design decision](../design-docs/automatic-cycle-collection.md)
+
+Reading an element from a returned reference is the second deliberate execution difference. Follow the reference before reading. With an untyped key holding zero, the spec reads `7` from `[7]` where pinned optimized Zend can warn and return `null`. The listing format does not identify the selected native read routine. [Design decision and replay expectations](../design-docs/array-reference-reads.md)
 
 Pinned Zend defines in-scope behavior. Prefer the simplest execution rule consistent with what PHP source programs can observe, including through code that runs later. For example, the spec can choose its own representation of ownership. When `unset($x)` releases the last reference to an object, preserve the order of its destructor's output and the following `echo`. [Lifetime and request shutdown, milestone 8](semantics-roadmap.md)
 

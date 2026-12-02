@@ -36,12 +36,13 @@ void zo_eol(zo_reader *r);
 uint32_t zo_u32(zo_reader *r);
 zend_long zo_long(zo_reader *r);
 zend_string *zo_string(zo_reader *r);
+/* Consumes one reference and returns an interned string valid for the request. */
+zend_string *zo_intern_string(zend_string *source);
 void zo_put_string(smart_str *out, const zend_string *s);
 void zo_get_value(zo_reader *r, zval *value);
 bool zo_get_pool_value(zo_reader *r, zval *value);
 zend_array *zo_get_static_table(zo_reader *r);
 void zo_freeze_literal_array(zval *value);
-void zo_intern_literal_string(zval *value);
 zend_result zo_release_immutable_asts(void);
 void zo_put_value(zo_writer *writer, const zval *value);
 void zo_put_table(zo_writer *writer, const HashTable *table, const zend_op_array *body, uint32_t owner);

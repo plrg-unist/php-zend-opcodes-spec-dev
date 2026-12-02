@@ -177,6 +177,7 @@ fn literal_layout_bounds_and_keys() {
         "array(immutable;)",
         "array(immutable; next=3; cursor=0)",
         "array(immutable; 0 => int(42))",
+        r#"array(0 => refcounted(""), 1 => "x", 2 => refcounted("\x00\xff"))"#,
         "array(immutable; mixed=8; holes=[0]; 0 => array(immutable;); position=2)",
         "array(packed=8;)",
         "array(packed=1073741824; next=7; cursor=0)",
@@ -197,6 +198,7 @@ fn literal_layout_bounds_and_keys() {
     }
     for literal in [
         "array(immutable; 0 => array())",
+        r#"array(immutable; 0 => refcounted("x"))"#,
         "array(0 => array#2(), 1 => array(immutable; 0 => array-ref(2)))",
         "array(packed=4;)",
         "array(packed=12;)",
@@ -1113,9 +1115,15 @@ fn execution_checks_direct_calls_and_declarations() {
         ("ext=1 cache=0", "ext=1 cache=1"),
         ("SEND_VAL lit[1], 1", "SEND_VAL lit[1], 0"),
         ("SEND_VAL lit[1], 1", "T0 = SEND_USER lit[1], 1"),
+        ("SEND_VAL lit[1], 1", "SEND_REF lit[1], 1"),
+        ("SEND_VAL lit[1], 1", "SEND_UNPACK lit[1]"),
         ("3: ECHO T0", "3: JMP @1"),
         ("CV0 = RECV 1, 1022", "CV0 = RECV 2, 1022"),
         ("CV0 = RECV 1, 1022", "NOP"),
+        (
+            "CV0 = RECV 1, 1022 | line=2",
+            "CV0 = RECV_INIT 1, lit[0] | line=2 default-cache=0",
+        ),
     ] {
         assert!(
             check(&listing.replacen(original, invalid, 1)).is_err(),

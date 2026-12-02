@@ -1,0 +1,110 @@
+dec $func_num_args_name() : bytes
+def $func_num_args_name() = [ 102, 117, 110, 99, 95, 110, 117, 109, 95, 97, 114, 103, 115 ]
+def $func_get_arg_name() = [ 102, 117, 110, 99, 95, 103, 101, 116, 95, 97, 114, 103 ]
+dec $func_get_args_name() : bytes
+def $func_get_args_name() = $func_get_arg_name() ++ [115]
+def $inspection_position_name() = [ 112, 111, 115, 105, 116, 105, 111, 110 ]
+def $inspection_builtin(bytes) = bytes <- [$func_num_args_name(), $func_get_arg_name(), $func_get_args_name()]
+
+;; Fixed positions read the callee's live CVs. An unset CV contributes null
+;; without an undefined-variable warning. Extra positional arguments keep
+;; their supplied slots. The count excludes named extras and trailing defaults.
+dec $inspected_arguments(frame) : slotValue*
+def $inspected_arguments(frame) = ($reference_initial($deref(frame, slotValue)))*
+  -- if n_fixed = $(frame.ARGC - |frame.EXTRAARGS|)
+  -- if frameSlot* = frame.SLOTS[0 : n_fixed]
+  -- if slotValue* = (frameSlot.VALUE)* ++ frame.EXTRAARGS
+
+dec $inspect_all(frame, operand, nat) : transition
+def $inspect_all(frame, operand_r, n_skip) = CONTINUE $write(frame', operand_r, slotValue)
+  -- if slotValue_arg* = $inspected_arguments(frame)
+  -- if n_start = $min_nat([frame.ARGC, n_skip])
+  -- if n_size = $(frame.ARGC - n_start)
+  -- if (frame', slotValue) = $packed_arguments(frame, slotValue_arg*[n_start : n_size])
+
+def $inspect_opcode(frame, FUNC_NUM_ARGS, operand_r, _) = CONTINUE $write(frame, operand_r, INT frame.ARGC)
+def $inspect_opcode(frame, FUNC_GET_ARGS, operand_r, UNUSED) = $inspect_all(frame, operand_r, 0)
+;; array_slice(func_get_args(), literal) carries the literal as an operand.
+;; Zend reads its low 32 bits as the number of positional arguments to skip.
+def $inspect_opcode(frame, FUNC_GET_ARGS, operand_r, LIT n) = $inspect_all(frame, operand_r, n_skip)
+  -- if LITERAL (INT i) = frame.POOL[n]
+  -- if n_skip = $(i \ 0x1_0000_0000)
+
+dec $inspection_scope_suffix(bytes) : bytes
+;; func_num_args() must be called from a function context
+def $inspection_scope_suffix(bytes) = [ 40, 41, 32, 109, 117, 115, 116, 32, 98, 101, 32, 99, 97, 108, 108, 101, 100, 32, 102, 114,
+       111, 109, 32, 97, 32, 102, 117, 110, 99, 116, 105, 111, 110, 32, 99, 111, 110, 116, 101, 120,
+       116 ]
+  -- if bytes = $func_num_args_name()
+;; func_get_arg()/func_get_args() cannot be called from the global scope
+def $inspection_scope_suffix(_) = [ 40, 41, 32, 99, 97, 110, 110, 111, 116, 32, 98, 101, 32, 99, 97, 108, 108, 101, 100, 32,
+       102, 114, 111, 109, 32, 116, 104, 101, 32, 103, 108, 111, 98, 97, 108, 32, 115, 99, 111, 112,
+       101 ]
+  -- otherwise
+
+dec $inspection_scope_error(frame, bytes, slotValue*) : transition
+def $inspection_scope_error(frame, bytes_name, slotValue*) =
+  $raise_builtin(frame, bytes_name, slotValue*, [ 69, 114, 114, 111, 114, 58, 32 ] ++ bytes_name ++ $inspection_scope_suffix(bytes_name))
+
+;; func_get_arg(): Argument #1 ($position)
+dec $inspection_parameter() : bytes
+def $inspection_parameter() = $func_get_arg_name() ++ [ 40, 41, 58, 32, 65, 114, 103, 117, 109, 101, 110, 116, 32, 35, 49, 32, 40, 36 ] ++ $inspection_position_name() ++ [41]
+
+dec $inspection_position(slotValue, bool) : numericResult?
+def $inspection_position(INT i, _) = NUM_VALUE (INT i)
+;; func_get_arg(): Passing null to parameter #1 ($position) of type int is deprecated
+def $inspection_position(NULL, false) = NUM_DEPRECATED
+  ($func_get_arg_name() ++ [ 40, 41, 58, 32, 80, 97, 115, 115, 105, 110, 103, 32, 110, 117, 108, 108, 32, 116, 111, 32,
+       112, 97, 114, 97, 109, 101, 116, 101, 114, 32, 35, 49, 32, 40, 36 ] ++ $inspection_position_name()
+    ++ [ 41, 32, 111, 102, 32, 116, 121, 112, 101, 32, 105, 110, 116, 32, 105, 115, 32, 100, 101, 112,
+       114, 101, 99, 97, 116, 101, 100 ]) (NUM_VALUE (INT 0))
+def $inspection_position(slotValue, false) = $call_weak_integer(slotValue)
+  -- if slotValue =/= NULL /\ $scalar_type_bit(slotValue) =/= 16
+def $inspection_position(slotValue, true) = eps -- if $scalar_type_bit(slotValue) =/= 16
+
+dec $inspect_at(frame, operand, slotValue, numericResult?) : transition
+def $inspect_at(frame, operand_r, slotValue, NUM_DEPRECATED bytes numericResult) =
+  $inspect_at($report(frame, DEPRECATED, bytes), operand_r, slotValue, numericResult)
+;; TypeError: func_get_arg(): Argument #1 ($position) must be of type int, <type> given
+def $inspect_at(frame, _, slotValue, eps) = $raise_builtin(frame, $func_get_arg_name(), [slotValue],
+  [ 84, 121, 112, 101, 69, 114, 114, 111, 114, 58, 32 ] ++ $inspection_parameter() ++ [ 32, 109, 117, 115, 116, 32, 98, 101, 32, 111, 102, 32, 116, 121, 112, 101, 32, 105, 110, 116,
+       44, 32 ] ++ $value_name(slotValue) ++ [ 32, 103, 105, 118, 101, 110 ])
+;; ValueError: func_get_arg(): Argument #1 ($position) must be greater than or equal to 0
+def $inspect_at(frame, _, slotValue, NUM_VALUE (INT i)) = $raise_builtin(frame, $func_get_arg_name(), [slotValue],
+  [ 86, 97, 108, 117, 101, 69, 114, 114, 111, 114, 58, 32 ] ++ $inspection_parameter() ++ [ 32, 109, 117, 115, 116, 32, 98, 101, 32, 103, 114, 101, 97, 116, 101, 114, 32, 116, 104, 97,
+       110, 32, 111, 114, 32, 101, 113, 117, 97, 108, 32, 116, 111, 32, 48 ])
+  -- if $(i < 0)
+def $inspect_at(frame, _, slotValue, NUM_VALUE (INT i)) = $inspection_scope_error(frame, $func_get_arg_name(), [slotValue])
+  -- if $(i >= 0) /\ frame.CALLERS = eps
+;; ValueError: func_get_arg(): Argument #1 ($position) must be less than
+;; the number of the arguments passed to the currently executed function
+def $inspect_at(frame, _, slotValue, NUM_VALUE (INT i)) = $raise_builtin(frame, $func_get_arg_name(), [slotValue],
+  [ 86, 97, 108, 117, 101, 69, 114, 114, 111, 114, 58, 32 ] ++ $inspection_parameter()
+    ++ [ 32, 109, 117, 115, 116, 32, 98, 101, 32, 108, 101, 115, 115, 32, 116, 104, 97, 110, 32, 116,
+       104, 101, 32, 110, 117, 109, 98, 101, 114, 32, 111, 102, 32, 116, 104, 101, 32, 97, 114, 103,
+       117, 109, 101, 110, 116, 115, 32, 112, 97, 115, 115, 101, 100, 32, 116, 111, 32, 116, 104, 101,
+       32, 99, 117, 114, 114, 101, 110, 116, 108, 121, 32, 101, 120, 101, 99, 117, 116, 101, 100, 32,
+       102, 117, 110, 99, 116, 105, 111, 110 ])
+  -- if $(i >= frame.ARGC) /\ frame.CALLERS =/= eps
+def $inspect_at(frame, operand_r, _, NUM_VALUE (INT i)) = CONTINUE $write(frame, operand_r, slotValue_arg*[n])
+  -- if n = $(i)
+  -- if $(n < frame.ARGC)
+  -- if slotValue_arg* = $inspected_arguments(frame)
+
+def $inspect_builtin(frame, _, bytes, slotValue*) =
+  $raise_builtin(frame, bytes, slotValue*, $builtin_count_error(bytes, n_arity, |slotValue*|))
+  -- if n_arity = $declared_args($binding_signature(frame, bytes))
+  -- if |slotValue*| =/= n_arity
+def $inspect_builtin(frame, _, bytes, eps) = $inspection_scope_error(frame, bytes, eps)
+  -- if bytes =/= $func_get_arg_name() /\ frame.CALLERS = eps
+def $inspect_builtin(frame, operand_r, bytes, eps) = $inspect_opcode(frame, FUNC_NUM_ARGS, operand_r, UNUSED)
+  -- if bytes = $func_num_args_name() /\ frame.CALLERS =/= eps
+def $inspect_builtin(frame, operand_r, bytes, eps) = $inspect_opcode(frame, FUNC_GET_ARGS, operand_r, UNUSED)
+  -- if bytes = $func_get_args_name() /\ frame.CALLERS =/= eps
+def $inspect_builtin(frame, operand_r, bytes, [slotValue]) =
+  $inspect_at(frame, operand_r, slotValue_arg, $inspection_position(slotValue_arg, frame.STRICT))
+  -- if bytes = $func_get_arg_name()
+  -- if slotValue_arg = $deref(frame, slotValue)
+  -- if $known_value(slotValue_arg)
+def $inspect_builtin(frame, _, bytes, [slotValue]) = FINISH (UNSUPPORTED frame.STDOUT eps)
+  -- if bytes = $func_get_arg_name() /\ $host_offset($deref(frame, slotValue))

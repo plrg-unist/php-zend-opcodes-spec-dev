@@ -1,7 +1,7 @@
 def $expr_array_insert(frame, slotValue_array, eps, slotValue_item) =
   (frame, $array_insert(slotValue_array, eps, slotValue_item))
 def $expr_array_insert(frame, slotValue_array, slotValue_key, slotValue_item) =
-  (frame, $array_insert_at(slotValue_array, slotValue_item, $array_key(INIT_ARRAY, slotValue_key)))
+  (frame, $array_insert_at(slotValue_array, slotValue_item, $array_key(INIT_ARRAY, $unmark_strings(slotValue_key))))
 
 ;; Constant unpack appends each integer-keyed element individually, including the first.
 dec $expr_unpack_entries(numericResult, runtimeEntry*) : numericResult
@@ -32,11 +32,12 @@ def $expr_read_offset(frame, opcode, slotValue_array, slotValue_key) =
   $expr_offset_result(frame', opcode, slotValue_array, numericResult)
   -- if $is_array_value(slotValue_array)
   -- if (frame', numericResult) = $dimension_diagnostics(frame, $array_key(opcode, slotValue_key))
-def $expr_read_offset(frame, opcode, STRING bytes, slotValue_key) =
+def $expr_read_offset(frame, opcode, slotValue, slotValue_key) =
   $expr_offset_result(frame', opcode, STRING bytes, numericResult)
+  -- if STRING bytes = $unmark_strings(slotValue)
   -- if (frame', numericResult) = $dimension_diagnostics(frame, $string_offset(opcode, slotValue_key))
 def $expr_read_offset(frame, opcode, slotValue, _) = ($scalar_offset_frame(frame, opcode, slotValue), NUM_VALUE NULL)
-  -- if ~$is_array_value(slotValue) /\ $scalar_type_bit(slotValue) =/= 64
+  -- if ~$is_array_value(slotValue) /\ $scalar_type_bit($unmark_strings(slotValue)) =/= 64
 
 def $expr_dimension(frame, n, slotValue, slotValue_key) = $expr_read_offset(frame, opcode_modes*[n], slotValue, slotValue_key)
   -- if opcode_modes* = [FETCH_DIM_R, FETCH_DIM_IS]

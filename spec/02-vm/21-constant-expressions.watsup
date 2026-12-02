@@ -22,10 +22,10 @@ dec $expr_array_unpack(frame, slotValue, slotValue) : (frame, numericResult)
 dec $expr_dimension(frame, nat, slotValue, slotValue) : (frame, numericResult)
 dec $expr_property(frame, slotValue, slotValue) : (frame, numericResult)
 
-def $eval_constant_expr(frame, expr, n) = $expr_walk(frame, expr, SITE (POOL_LITERAL frame.BODYKEY n) eps, eps)
+def $eval_marked_expr(frame, expr, n) = $expr_walk(frame, expr, SITE (POOL_LITERAL frame.BODYKEY n) eps, eps)
 
 def $expr_walk(frame, VALUE _ _ zval, SITE literalRoot arraykey*, exprAction*) =
-  $expr_resume(frame, $runtime_value(zval, literalRoot, arraykey*), false, exprAction*)
+  $expr_resume(frame, $literal_expression_value(zval, literalRoot, arraykey*), false, exprAction*)
 def $expr_walk(frame, CONSTANT n _ bytes, _, exprAction*) = $expr_applied($constant_expr_name(frame, bytes, n), exprAction*)
 def $expr_walk(frame, CURRENT_CLASS _ _, _, exprAction*) = $expr_resume(frame, STRING eps, false, exprAction*)
 def $expr_walk(frame, CLASS_CONSTANT _ _ _ expr, exprSite, exprAction*) =
@@ -76,13 +76,14 @@ def $expr_skips_key(_, _, _) = false -- otherwise
 
 def $expr_resume(frame, slotValue, _, eps) = (frame, NUM_VALUE slotValue)
 def $expr_resume(frame, slotValue, _, END_CHAIN :: exprAction*) = $expr_resume(frame, slotValue, false, exprAction*)
-def $expr_resume(frame, STRING _, _, CLASS_MEMBER :: _) = (frame, NUM_UNSUPPORTED)
+def $expr_resume(frame, slotValue, _, CLASS_MEMBER :: _) = (frame, NUM_UNSUPPORTED)
+  -- if $scalar_type_bit($unmark_strings(slotValue)) = 64
 ;; TypeError: Cannot use value of type <type> as class constant name
 def $expr_resume(frame, slotValue, _, CLASS_MEMBER :: _) = (frame, NUM_ERROR (
     [84, 121, 112, 101, 69, 114, 114, 111, 114, 58, 32, 67, 97, 110, 110, 111, 116, 32, 117, 115, 101, 32, 118,
      97, 108, 117, 101, 32, 111, 102, 32, 116, 121, 112, 101, 32] ++ $operand_type_name(slotValue)
     ++ [32, 97, 115, 32, 99, 108, 97, 115, 115, 32, 99, 111, 110, 115, 116, 97, 110, 116, 32, 110, 97, 109, 101]))
-  -- if $scalar_type_bit(slotValue) =/= 64
+  -- if $scalar_type_bit($unmark_strings(slotValue)) =/= 64
 def $expr_resume(frame, slotValue, _, (APPLY_UNARY exprUnary) :: exprAction*) =
   $expr_applied($expr_unary(frame, exprUnary, slotValue), exprAction*)
 def $expr_resume(frame, slotValue, b, (RIGHT_CHILD exprBinary _ _) :: exprAction*) = $expr_resume(frame, NULL, true, exprAction*)
@@ -94,23 +95,23 @@ def $expr_resume(frame, slotValue_r, _, (APPLY_BINARY exprBinary slotValue_l) ::
   $expr_applied($expr_binary(frame, exprBinary, slotValue_l, slotValue_r), exprAction*)
 def $expr_resume(frame, slotValue, _, (LOGICAL b _ _) :: exprAction*) =
   $expr_resume($truth_frame(frame, slotValue), $zend_bool(b), false, exprAction*)
-  -- if $truth(slotValue) = b
+  -- if $truth($unmark_strings(slotValue)) = b
 def $expr_resume(frame, slotValue, _, (LOGICAL b expr exprSite) :: exprAction*) =
   $expr_walk($truth_frame(frame, slotValue), expr, exprSite, (APPLY_UNARY TO_BOOL) :: exprAction*)
-  -- if $truth(slotValue) =/= b
+  -- if $truth($unmark_strings(slotValue)) =/= b
 def $expr_resume(frame, NULL, _, (FALLBACK expr exprSite) :: exprAction*) =
   $expr_walk(frame, expr, exprSite, END_CHAIN :: exprAction*)
 def $expr_resume(frame, slotValue, _, (FALLBACK _ _) :: exprAction*) = $expr_resume(frame, slotValue, false, exprAction*)
   -- if slotValue =/= NULL
 def $expr_resume(frame, slotValue, _, (CHOOSE ABSENT _ _) :: exprAction*) =
   $expr_resume($truth_frame(frame, slotValue), slotValue, false, exprAction*)
-  -- if $truth(slotValue)
+  -- if $truth($unmark_strings(slotValue))
 def $expr_resume(frame, slotValue, _, (CHOOSE expr_y _ exprSite) :: exprAction*) =
   $expr_walk($truth_frame(frame, slotValue), expr_y, $expr_child(exprSite, 1), END_CHAIN :: exprAction*)
-  -- if $truth(slotValue) /\ expr_y =/= ABSENT
+  -- if $truth($unmark_strings(slotValue)) /\ expr_y =/= ABSENT
 def $expr_resume(frame, slotValue, _, (CHOOSE _ expr_n exprSite) :: exprAction*) =
   $expr_walk($truth_frame(frame, slotValue), expr_n, $expr_child(exprSite, 2), END_CHAIN :: exprAction*)
-  -- if ~$truth(slotValue)
+  -- if ~$truth($unmark_strings(slotValue))
 def $expr_resume(frame, slotValue, _, (ARRAY_ITEMS eps _ _) :: exprAction*) = $expr_resume(frame, slotValue, false, exprAction*)
 def $expr_resume(frame, slotValue, _, (ARRAY_ITEMS ((UNPACK _ _ expr) :: expr_rest*) exprSite n) :: exprAction*) =
   $expr_walk(frame, expr, $expr_child($expr_child(exprSite, n), 0),
@@ -137,29 +138,72 @@ def $expr_applied((frame, numericResult), exprAction*) =
 def $expr_result(frame, NUM_VALUE slotValue, exprAction*) = $expr_resume(frame, slotValue, false, exprAction*)
 def $expr_result(frame, numericResult, _) = (frame, numericResult) -- otherwise
 
-def $expr_unary(frame, UNARY_ATTR 13, slotValue) = (frame, $bitwise(BW_NOT, slotValue, NULL))
-def $expr_unary(frame, UNARY_ATTR 14, slotValue) = ($truth_frame(frame, slotValue), NUM_VALUE $zend_bool(~$truth(slotValue)))
-def $expr_unary(frame, WITH_ZERO, slotValue) = $binary_operation(frame, false, ADD, INT 0, slotValue)
-def $expr_unary(frame, WITH_MINUS_ONE, slotValue) = $binary_operation(frame, false, MUL, INT (-1), slotValue)
-def $expr_unary(frame, TO_BOOL, slotValue) = ($truth_frame(frame, slotValue), NUM_VALUE $zend_bool($truth(slotValue)))
+;; PHP reuses interned strings for single decimal digits, booleans, null and
+;; the array type name. An existing string keeps its marking through a cast.
+dec $expr_string(bytes, bool) : slotValue
+def $expr_string(bytes, false) = STRING bytes
+def $expr_string(bytes, true) = REFCOUNTED_STRING bytes
+
+dec $refcounted_string_cast(slotValue) : bool
+def $refcounted_string_cast(REFCOUNTED_STRING _) = true
+def $refcounted_string_cast(INT i) = $(i < 0) \/ $(i > 9)
+def $refcounted_string_cast(slotValue) = true -- if $scalar_type_bit(slotValue) <- [32, 512]
+def $refcounted_string_cast(_) = false -- otherwise
+
+;; String bit operations return an interned character exactly when each
+;; operand is one byte. A numeric result already has the right marking.
+dec $expr_bitwise_result(numericResult, slotValue, slotValue) : numericResult
+def $expr_bitwise_result(NUM_VALUE (STRING bytes), STRING bytes_l, STRING bytes_r) =
+  NUM_VALUE $expr_string(bytes, |bytes_l| =/= 1 \/ |bytes_r| =/= 1)
+def $expr_bitwise_result(numericResult, _, _) = numericResult -- otherwise
+
+def $expr_unary(frame, UNARY_ATTR 13, slotValue) = (frame, $expr_bitwise_result($bitwise(BW_NOT, slotValue_v, NULL), slotValue_v, slotValue_v))
+  -- if slotValue_v = $unmark_strings(slotValue)
+def $expr_unary(frame, UNARY_ATTR 14, slotValue) = ($truth_frame(frame, slotValue), NUM_VALUE $zend_bool(~$truth($unmark_strings(slotValue))))
+def $expr_unary(frame, WITH_ZERO, slotValue) = $binary_operation(frame, false, ADD, INT 0, $unmark_strings(slotValue))
+def $expr_unary(frame, WITH_MINUS_ONE, slotValue) = $binary_operation(frame, false, MUL, INT (-1), $unmark_strings(slotValue))
+def $expr_unary(frame, TO_BOOL, slotValue) = ($truth_frame(frame, slotValue), NUM_VALUE $zend_bool($truth($unmark_strings(slotValue))))
 def $expr_unary(frame, CAST_ATTR 18, slotValue) = $expr_unary(frame, TO_BOOL, slotValue)
-def $expr_unary(frame, CAST_ATTR n, slotValue) = (frame, $numeric_cast(n, slotValue)) -- if n = 4 \/ n = 5
-def $expr_unary(frame, CAST_ATTR 6, slotValue) = ($string_frame(frame, slotValue), NUM_VALUE (STRING $scalar_bytes(slotValue)))
+def $expr_unary(frame, CAST_ATTR n, slotValue) = (frame, $numeric_cast(n, $unmark_strings(slotValue))) -- if n = 4 \/ n = 5
+def $expr_unary(frame, CAST_ATTR 6, slotValue) =
+  ($string_frame(frame, slotValue), NUM_VALUE $expr_string($scalar_bytes($unmark_strings(slotValue)), $refcounted_string_cast(slotValue)))
 def $expr_unary(frame, CAST_ATTR 7, slotValue) = (frame, NUM_VALUE slotValue) -- if $is_array_value(slotValue)
+def $expr_unary(frame, CAST_ATTR 7, NULL) =
+  (frame, NUM_VALUE $literal_expression_value(ARRAY eps eps eps eps true, EMPTY_LITERAL, eps))
 def $expr_unary(frame, CAST_ATTR 7, slotValue) =
   (frame'[.NEXTARRAY = $(frame.NEXTARRAY + 1)], NUM_VALUE (ARRAY_VALUE (FRESH_ARRAY frame.NEXTARRAY) ($cast_entries(slotValue)) eps eps))
-  -- if ~$is_array_value(slotValue)
+  -- if ~$is_array_value(slotValue) /\ slotValue =/= NULL
   -- if frame' = $nan_frame(frame, slotValue, [97, 114, 114, 97, 121])
 def $expr_unary(frame, CAST_ATTR 8, _) = (frame, NUM_UNSUPPORTED)
 
-def $expr_binary(frame, DIM_ATTR n, slotValue_l, slotValue_r) = $expr_dimension(frame, n, slotValue_l, slotValue_r)
-def $expr_binary(frame, PROPERTY_READ _, slotValue_l, slotValue_r) = $expr_property(frame, slotValue_l, slotValue_r)
-def $expr_binary(frame, REVERSED opcode, slotValue_l, slotValue_r) = $binary_operation(frame, false, opcode, slotValue_r, slotValue_l)
-def $expr_binary(frame, BINARY_ATTR 8, slotValue_l, slotValue_r) = $concat_values(frame, false, slotValue_l, slotValue_r)
+;; Concatenation with an empty conversion returns the other converted string.
+;; When both are empty Zend takes the right conversion.
+dec $expr_concat(slotValue, bytes, slotValue, bytes) : slotValue
+def $expr_concat(_, eps, slotValue_r, bytes_r) = $expr_string(bytes_r, $refcounted_string_cast(slotValue_r))
+def $expr_concat(slotValue_l, bytes_l, _, eps) = $expr_string(bytes_l, $refcounted_string_cast(slotValue_l))
+  -- if bytes_l =/= eps
+def $expr_concat(_, bytes_l, _, bytes_r) = REFCOUNTED_STRING (bytes_l ++ bytes_r)
+  -- if bytes_l =/= eps /\ bytes_r =/= eps
+
+def $expr_binary(frame, DIM_ATTR n, slotValue_l, slotValue_r) = $expr_dimension(frame, n, slotValue_l, $unmark_strings(slotValue_r))
+def $expr_binary(frame, PROPERTY_READ _, slotValue_l, slotValue_r) = $expr_property(frame, $unmark_strings(slotValue_l), $unmark_strings(slotValue_r))
+def $expr_binary(frame, REVERSED opcode, slotValue_l, slotValue_r) =
+  $binary_operation(frame, false, opcode, $unmark_strings(slotValue_r), $unmark_strings(slotValue_l))
+def $expr_binary(frame, BINARY_ATTR 8, slotValue_l, slotValue_r) =
+  ($string_frame($string_frame(frame, slotValue_l), slotValue_r), NUM_VALUE $expr_concat(slotValue_l, bytes_l, slotValue_r, bytes_r))
+  -- if bytes_l = $scalar_bytes($unmark_strings(slotValue_l))
+  -- if bytes_r = $scalar_bytes($unmark_strings(slotValue_r))
 def $expr_binary(frame, BINARY_ATTR 15, slotValue_l, slotValue_r) =
-  ($truth_frame($truth_frame(frame, slotValue_l), slotValue_r), NUM_VALUE $zend_bool($truth(slotValue_l) =/= $truth(slotValue_r)))
-def $expr_binary(frame, BINARY_ATTR 170, slotValue_l, slotValue_r) = $binary_operation(frame, false, SPACESHIP, slotValue_l, slotValue_r)
-def $expr_binary(frame, BINARY_ATTR n, slotValue_l, slotValue_r) = $binary_operation(frame, false, opcode_ops*[n], slotValue_l, slotValue_r)
-  -- if n =/= 8 /\ n =/= 15 /\ n =/= 170
+  ($truth_frame($truth_frame(frame, slotValue_l), slotValue_r), NUM_VALUE $zend_bool($truth($unmark_strings(slotValue_l)) =/= $truth($unmark_strings(slotValue_r))))
+def $expr_binary(frame, BINARY_ATTR 170, slotValue_l, slotValue_r) =
+  $binary_operation(frame, false, SPACESHIP, $unmark_strings(slotValue_l), $unmark_strings(slotValue_r))
+;; Array union copies its entries with their original string markings.
+def $expr_binary(frame, BINARY_ATTR 1, slotValue_l, slotValue_r) = $array_union(frame, false, slotValue_l, slotValue_r)
+  -- if $is_array_value(slotValue_l) /\ $is_array_value(slotValue_r)
+def $expr_binary(frame, BINARY_ATTR n, slotValue_l, slotValue_r) = (frame', $expr_bitwise_result(numericResult, slotValue_a, slotValue_b))
+  -- if ~(n <- [8, 15, 170]) /\ ~(n = 1 /\ $is_array_value(slotValue_l) /\ $is_array_value(slotValue_r))
   -- if opcode_ops* = [NOP, ADD, SUB, MUL, DIV, MOD, SL, SR, CONCAT, BW_OR, BW_AND, BW_XOR, POW, BW_NOT, BOOL_NOT, BOOL_XOR,
                         IS_IDENTICAL, IS_NOT_IDENTICAL, IS_EQUAL, IS_NOT_EQUAL, IS_SMALLER, IS_SMALLER_OR_EQUAL]
+  -- if slotValue_a = $unmark_strings(slotValue_l)
+  -- if slotValue_b = $unmark_strings(slotValue_r)
+  -- if (frame', numericResult) = $binary_operation(frame, false, opcode_ops*[n], slotValue_a, slotValue_b)

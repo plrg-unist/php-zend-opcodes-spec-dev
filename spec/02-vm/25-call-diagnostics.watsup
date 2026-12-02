@@ -1,4 +1,4 @@
-syntax traceArgument = TRACE_VALUE slotValue | REDACTED
+syntax traceArgument = TRACE_VALUE slotValue | REDACTED | NAMED_ARG bytes traceArgument
 syntax traceCall = TRACE_CALL nat bytes traceArgument*
 
 dec $trace_hex(nat) : nat
@@ -33,6 +33,7 @@ def $trace_string(bytes) = [39] ++ $trace_escaped(bytes[0 : n]) ++ $trace_ellips
 dec $trace_arg_known(traceArgument) : bool
 def $trace_arg_known(REDACTED) = true
 def $trace_arg_known(TRACE_VALUE slotValue) = slotValue = UNDEF \/ $known_value(slotValue)
+def $trace_arg_known(NAMED_ARG _ traceArgument) = $trace_arg_known(traceArgument)
 
 dec $trace_zero_fraction(nat, bytes) : bytes
 def $trace_zero_fraction(n, bytes) = [46, 48]
@@ -40,6 +41,7 @@ def $trace_zero_fraction(n, bytes) = [46, 48]
 def $trace_zero_fraction(_, _) = eps -- otherwise
 
 dec $trace_arg_text(traceArgument) : bytes
+def $trace_arg_text(NAMED_ARG bytes traceArgument) = bytes ++ [58, 32] ++ $trace_arg_text(traceArgument)
 def $trace_arg_text(REDACTED) = [ 79, 98, 106, 101, 99, 116, 40, 83, 101, 110, 115, 105, 116, 105, 118, 101, 80, 97, 114, 97,
       109, 101, 116, 101, 114, 86, 97, 108, 117, 101, 41 ]
 def $trace_arg_text(TRACE_VALUE slotValue) = [ 78, 85, 76, 76 ] -- if slotValue = NULL \/ slotValue = UNDEF
@@ -74,7 +76,7 @@ dec $trace_parameter(frame, slotValue, bool) : traceArgument
 def $trace_parameter(_, _, true) = REDACTED
 def $trace_parameter(frame, slotValue, false) = TRACE_VALUE $deref(frame, slotValue)
 
-;; Read live argument CVs, including changes made by the callee. Positional extras retain their supplied values.
+;; Fixed parameters use live CVs. Extra arguments come from the original call.
 dec $trace_parameters(frame, attribute*, frameSlot*, nat) : traceArgument*
 def $trace_parameters(_, _, eps, _) = eps
 def $trace_parameters(frame, attribute*, frameSlot :: frameSlot_rest*, n) =
@@ -82,16 +84,23 @@ def $trace_parameters(frame, attribute*, frameSlot :: frameSlot_rest*, n) =
   -- if b = (true <- ($sensitive_parameter(attribute, n))*)
 
 dec $user_trace(frame) : traceCall*
+dec $trace_named(frame, slotValue?, bool) : traceArgument*
+def $trace_named(_, eps, _) = eps
+def $trace_named(frame, slotValue_named, b_sensitive) =
+  (NAMED_ARG bytes $trace_parameter(frame, slotValue, b_sensitive))*
+  -- if (ITEM (KEY bytes) slotValue)* = $stored_entries($current(frame.BORROWED, slotValue_named))
 def $user_trace(frame) = eps -- if frame.CALLERS = eps
 def $user_trace(frame) = (TRACE_CALL callerFrame.LINE frame.FUNCNAME traceArgument*) ::
     $user_trace($restore_caller(frame, callerFrame, callerFrame_rest*))
   -- if callerFrame :: callerFrame_rest* = frame.CALLERS
-  -- if BODY (BODYDECL _ _ _ _ _ _ attribute*) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
+  -- if BODY (BODYDECL _ _ _ _ _ signature? attribute*) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
   -- if slotValue_extra* = frame.EXTRAARGS
   -- if n_params = $(frame.ARGC - |slotValue_extra*|)
   -- if frameSlot_params* = frame.SLOTS[0 : n_params]
+  -- if n_variadic = $($declared_args(signature?) + 1)
+  -- if b_sensitive = (true <- ($sensitive_parameter(attribute, n_variadic))*)
   -- if traceArgument* = $trace_parameters(frame, attribute*, frameSlot_params*, 1)
-      ++ (TRACE_VALUE $deref(frame, slotValue_extra))*
+      ++ ($trace_parameter(frame, slotValue_extra, b_sensitive))* ++ $trace_named(frame, frame.NAMEDARGS, b_sensitive)
 
 ;; The throwing instruction and every suspended call site may transfer to a handler in a later milestone.
 dec $call_site_protected(tryregion*, nat) : bool
@@ -113,9 +122,19 @@ def $raise_trace(frame, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
   -- otherwise
 
 def $raise(frame, bytes_exception) = $raise_trace(frame, bytes_exception, eps)
-def $raise_strlen(frame, bytes_exception, slotValue*) = $raise_trace(frame, bytes_exception,
+def $raise_builtin(frame, bytes_name, slotValue*, bytes_exception) = $raise_trace(frame, bytes_exception,
     [TRACE_CALL frame.LINE bytes_name (TRACE_VALUE $deref(frame, slotValue))*])
-  -- if bytes_name = [ 115, 116, 114, 108, 101, 110 ] ;; strlen
+
+dec $argument_plural(nat) : bytes
+def $argument_plural(1) = eps
+def $argument_plural(_) = [115] -- otherwise
+
+;; ArgumentCountError: <name>() expects exactly <expected> argument(s), <actual> given
+def $builtin_count_error(bytes_name, n_expected, n_actual) =
+  [ 65, 114, 103, 117, 109, 101, 110, 116, 67, 111, 117, 110, 116, 69, 114, 114, 111, 114, 58, 32 ] ++ bytes_name
+    ++ [ 40, 41, 32, 101, 120, 112, 101, 99, 116, 115, 32, 101, 120, 97, 99, 116, 108, 121, 32 ] ++ $digits(n_expected)
+    ++ [ 32, 97, 114, 103, 117, 109, 101, 110, 116 ] ++ $argument_plural(n_expected) ++ [44, 32]
+    ++ $digits(n_actual) ++ [ 32, 103, 105, 118, 101, 110 ]
 
 dec $argument_count_qualifier(nat, nat) : bytes
 def $argument_count_qualifier(n, n) = [ 101, 120, 97, 99, 116, 108, 121 ]

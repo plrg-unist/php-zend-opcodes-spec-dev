@@ -3,7 +3,7 @@ var i : int
 var b : bool
 
 ;; Shared arrays compare equal immediately, even when an element is NaN.
-syntax literalRoot = POOL_LITERAL bytes nat | SHARED_LITERAL nat
+syntax literalRoot = POOL_LITERAL bytes nat | STATIC_LITERAL bytes nat | SHARED_LITERAL nat | EMPTY_LITERAL
 syntax arrayId = LITERAL_ARRAY literalRoot arraykey* | FRESH_ARRAY nat | CLI_ARRAY_ID nat | SYMBOL_TABLE
 syntax slotValue
 syntax runtimeEntry = ITEM arraykey slotValue

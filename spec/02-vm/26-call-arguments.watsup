@@ -1,0 +1,296 @@
+;; Parameter names select fixed argument slots. An unmatched name belongs to the
+;; variadic table, including when it spells the variadic parameter itself.
+dec $binding_signature(frame, bytes) : signature?
+def $binding_signature(frame, bytes) = signature?
+  -- if BODY (BODYDECL _ _ _ _ _ signature? _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, bytes)
+def $binding_signature(_, bytes) = ARGS 1 1 eps ([ARG bytes_param (MASK 0) eps])
+  -- if bytes = $strlen_name()
+  -- if bytes_param = [115, 116, 114, 105, 110, 103]
+def $binding_signature(_, bytes) = ARGS 1 1 eps ([ARG $inspection_position_name() (MASK 0) eps])
+  -- if bytes = $func_get_arg_name()
+def $binding_signature(_, _) = eps -- otherwise
+
+dec $binding_known(frame, bytes) : bool
+def $binding_known(frame, bytes) =
+  $call_body(frame.FUNCTIONS, bytes) =/= eps \/ bytes = $strlen_name() \/ $inspection_builtin(bytes)
+
+dec $named_target(signature?, bytes) : argumentTarget?
+def $named_target(ARGS n_declared _ _ arginfo*, bytes) = ARG_POS $(n_at + 1)
+  -- if (ARG bytes_param _ _)* = arginfo*[0 : n_declared]
+  -- if b* = (bytes_param =/= bytes)*
+  -- if n_at = $prefix_end(b*, 0, |b*|)
+  -- if $(n_at < n_declared)
+def $named_target(ARGS n_declared _ _ arginfo*, bytes) = ARG_NAME bytes
+  -- if $(n_declared < |arginfo*|)
+  -- if (ARG bytes_param _ _)* = arginfo*[0 : n_declared]
+  -- if ~(bytes <- bytes_param*)
+def $named_target(_, _) = eps -- otherwise
+
+dec $target_number(signature?, argumentTarget) : nat
+def $target_number(_, ARG_POS n) = n
+def $target_number(ARGS n_fixed _ _ _, ARG_NAME _) = $(n_fixed + 1)
+
+dec $formal_label(signature?, nat) : bytes
+def $formal_label(ARGS n_fixed _ _ arginfo*, n) =
+  [65, 114, 103, 117, 109, 101, 110, 116, 32, 35] ++ $digits(n) ++ [32, 40, 36] ++ bytes ++ [41]
+  -- if $(n <= n_fixed)
+  -- if n_at = $(n - 1)
+  -- if ARG bytes _ _ = arginfo*[n_at]
+def $formal_label(signature?, n) = [65, 114, 103, 117, 109, 101, 110, 116, 32, 35] ++ $digits(n)
+  -- if $(n > $declared_args(signature?))
+
+def $argument_label(frame, argumentTarget) = $formal_label(signature?, $target_number(signature?, argumentTarget))
+  -- if PENDING_CALL bytes _ _ _ = frame.PENDING[0]
+  -- if signature? = $binding_signature(frame, bytes)
+
+def $argument_target_mode(frame, argumentTarget) = $positional_mode(signature?, $target_number(signature?, argumentTarget))
+  -- if PENDING_CALL bytes _ _ _ = frame.PENDING[0]
+  -- if $binding_known(frame, bytes)
+  -- if signature? = $binding_signature(frame, bytes)
+def $argument_target_mode(_, _) = eps -- otherwise
+
+def $checked_argument_mode(frame, IMM n) = $argument_target_mode(frame, ARG_POS n)
+def $checked_argument_mode(frame, LIT n) = $argument_target_mode(frame, argumentTarget)
+  -- if PENDING_CALL bytes_key _ _ _ = frame.PENDING[0]
+  -- if bytes_name = $pool_name(frame, n)
+  -- if argumentTarget = $named_target($binding_signature(frame, bytes_key), bytes_name)
+def $checked_argument_mode(frame, LIT n) = 0
+  -- if PENDING_CALL bytes_key _ _ _ = frame.PENDING[0]
+  -- if $binding_known(frame, bytes_key)
+  -- if bytes_name = $pool_name(frame, n)
+  -- if $named_target($binding_signature(frame, bytes_key), bytes_name) = eps
+def $checked_argument_mode(_, _) = eps -- otherwise
+
+dec $occupied_argument(slotValue*, runtimeEntry*, argumentTarget) : bool
+def $occupied_argument(slotValue*, _, ARG_POS n) = slotValue*[n_at] =/= UNDEF
+  -- if $(n <= |slotValue*|)
+  -- if n_at = $(n - 1)
+def $occupied_argument(slotValue*, _, ARG_POS n) = false
+  -- if $(n > |slotValue*|)
+def $occupied_argument(_, runtimeEntry*, ARG_NAME bytes) = $array_find(runtimeEntry*, KEY bytes) =/= eps
+
+dec $resolve_name(frame, bytes) : argumentResolution
+def $resolve_name(frame, bytes_name) = ARG_TARGET argumentTarget
+  -- if PENDING_CALL bytes_key slotValue* runtimeEntry* _ = frame.PENDING[0]
+  -- if argumentTarget = $named_target($binding_signature(frame, bytes_key), bytes_name)
+  -- if ~$occupied_argument(slotValue*, runtimeEntry*, argumentTarget)
+def $resolve_name(frame, bytes_name) =
+  ;; Error: Named parameter $<name> overwrites previous argument
+  ARG_ERROR ([69, 114, 114, 111, 114, 58, 32, 78, 97, 109, 101, 100, 32, 112, 97, 114, 97, 109, 101, 116, 101,
+      114, 32, 36] ++ bytes_name ++ [32, 111, 118, 101, 114, 119, 114, 105, 116, 101, 115, 32, 112, 114, 101,
+      118, 105, 111, 117, 115, 32, 97, 114, 103, 117, 109, 101, 110, 116])
+  -- if PENDING_CALL bytes_key slotValue* runtimeEntry* _ = frame.PENDING[0]
+  -- if argumentTarget = $named_target($binding_signature(frame, bytes_key), bytes_name)
+  -- if $occupied_argument(slotValue*, runtimeEntry*, argumentTarget)
+;; Error: Unknown named parameter $<name>
+def $resolve_name(frame, bytes_name) = ARG_ERROR ([69, 114, 114, 111, 114, 58, 32, 85, 110, 107, 110, 111, 119,
+      110, 32, 110, 97, 109, 101, 100, 32, 112, 97, 114, 97, 109, 101, 116, 101, 114, 32, 36] ++ bytes_name)
+  -- if PENDING_CALL bytes_key _ _ _ = frame.PENDING[0]
+  -- if $binding_known(frame, bytes_key)
+  -- if $named_target($binding_signature(frame, bytes_key), bytes_name) = eps
+def $resolve_name(_, _) = ARG_UNSUPPORTED -- otherwise
+
+def $resolve_argument(_, IMM n) = ARG_TARGET (ARG_POS n)
+def $resolve_argument(frame, LIT n) = $resolve_name(frame, $pool_name(frame, n))
+
+dec $place_positional(slotValue*, nat, slotValue) : slotValue*
+def $place_positional(slotValue_args*, n, slotValue) = slotValue_args*[[n_at] = slotValue]
+  -- if $(n <= |slotValue_args*|)
+  -- if n_at = $(n - 1)
+def $place_positional(slotValue_args*, n, slotValue) =
+  slotValue_args* ++ $empty_slots(n_holes) ++ [slotValue]
+  -- if $(n > |slotValue_args*|)
+  -- if n_holes = $(n - |slotValue_args*| - 1)
+
+def $set_argument(frame, ARG_POS n, slotValue) =
+  frame[.PENDING[0] = PENDING_CALL bytes $place_positional(slotValue_args*, n, slotValue) runtimeEntry* b]
+  -- if PENDING_CALL bytes slotValue_args* runtimeEntry* b = frame.PENDING[0]
+def $set_argument(frame, ARG_NAME bytes_name, slotValue) =
+  frame[.PENDING[0] = PENDING_CALL bytes slotValue_args* (runtimeEntry* ++ [ITEM (KEY bytes_name) slotValue]) b]
+  -- if PENDING_CALL bytes slotValue_args* runtimeEntry* b = frame.PENDING[0]
+
+;; Each unpack operand starts a new positional-before-named sequence. The next
+;; numeric entry appends after the highest fixed slot supplied so far.
+dec $unpack_target(frame, arraykey, bool) : argumentResolution
+def $unpack_target(frame, INDEX _, false) = ARG_TARGET (ARG_POS $(|slotValue*| + 1))
+  -- if PENDING_CALL _ slotValue* _ _ = frame.PENDING[0]
+def $unpack_target(_, INDEX _, true) =
+  ;; Error: Cannot use positional argument after named argument during unpacking
+  ARG_ERROR ([69, 114, 114, 111, 114, 58, 32, 67, 97, 110, 110, 111, 116, 32, 117, 115, 101, 32, 112, 111, 115,
+      105, 116, 105, 111, 110, 97, 108, 32, 97, 114, 103, 117, 109, 101, 110, 116, 32, 97, 102, 116, 101, 114,
+      32, 110, 97, 109, 101, 100, 32, 97, 114, 103, 117, 109, 101, 110, 116, 32, 100, 117, 114, 105, 110, 103,
+      32, 117, 110, 112, 97, 99, 107, 105, 110, 103])
+def $unpack_target(frame, KEY bytes, _) = $resolve_name(frame, bytes)
+
+;; A shared variable array must separate before the first send if any element
+;; will be bound by reference. Separation may unwrap references with one owner.
+dec $unpack_ref_number(signature?, arraykey, nat) : nat
+def $unpack_ref_number(_, INDEX _, n) = n
+def $unpack_ref_number(signature?, KEY bytes, _) = $target_number(signature?, argumentTarget)
+  -- if argumentTarget = $named_target(signature?, bytes)
+def $unpack_ref_number(_, _, _) = 0 -- otherwise
+
+dec $unpack_needs_refs(signature?, runtimeEntry*, nat) : bool
+def $unpack_needs_refs(_, eps, _) = false
+def $unpack_needs_refs(signature?, (ITEM arraykey _) :: runtimeEntry*, n) =
+  (n_arg =/= 0 /\ $positional_mode(signature?, n_arg) =/= 0)
+  \/ $unpack_needs_refs(signature?, runtimeEntry*, $(n_arg + 1))
+  -- if n_arg = $unpack_ref_number(signature?, arraykey, n)
+
+dec $unpack_input(frame, operand, slotValue) : (frame, slotValue)
+def $unpack_input(frame, operand, slotValue) = $separate_array(frame, operand, slotValue)
+  -- if $($operand_rank(operand) >= 4)
+  -- if PENDING_CALL bytes slotValue_args* _ _ = frame.PENDING[0]
+  -- if $unpack_needs_refs($binding_signature(frame, bytes), $stored_entries(slotValue), $(|slotValue_args*| + 1))
+def $unpack_input(frame, _, slotValue) = (frame, slotValue) -- otherwise
+
+dec $unpacked_value(frame, operand, arraykey, slotValue, nat) : (frame, slotValue)
+def $unpacked_value(frame, _, _, slotValue, 0) = (frame, $deref(frame, slotValue))
+def $unpacked_value(frame, _, _, REFERENCE n, n_mode) = (frame, REFERENCE n)
+  -- if n_mode =/= 0
+def $unpacked_value(frame, operand, arraykey, slotValue, n_mode) =
+  $array_element_ref(frame, operand, $read(frame, operand), arraykey, slotValue)
+  -- if n_mode =/= 0 /\ ~$is_reference(slotValue) /\ $($operand_rank(operand) >= 4)
+def $unpacked_value(frame, operand, _, slotValue, n_mode) = $new_reference(frame, slotValue)
+  -- if n_mode =/= 0 /\ ~$is_reference(slotValue) /\ $($operand_rank(operand) < 4)
+
+dec $unpack_arguments(frame, operand, runtimeEntry*, bool) : transition
+def $unpack_arguments(frame, _, eps, _) = CONTINUE frame
+def $unpack_arguments(frame, operand, (ITEM arraykey slotValue) :: runtimeEntry*, b_named) =
+  $unpack_arguments($set_argument(frame', argumentTarget, slotValue_arg), operand, runtimeEntry*, $unpack_key(arraykey) =/= eps)
+  -- if ARG_TARGET argumentTarget = $unpack_target(frame, arraykey, b_named)
+  -- if n_mode = $argument_target_mode(frame, argumentTarget)
+  -- if (frame', slotValue_arg) = $unpacked_value(frame, operand, arraykey, slotValue, n_mode)
+def $unpack_arguments(frame, _, (ITEM arraykey _) :: _, b_named) = $raise(frame, bytes)
+  -- if ARG_ERROR bytes = $unpack_target(frame, arraykey, b_named)
+def $unpack_arguments(frame, _, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
+
+def $call_unpack(frame, operand) = $unpack_arguments(frame', operand, $stored_entries(slotValue'), false)
+  -- if slotValue = $read(frame, operand)
+  -- if ARRAY_VALUE _ _ _ _ = slotValue
+  -- if (frame', slotValue') = $unpack_input(frame, operand, slotValue)
+;; TypeError: Only arrays and Traversables can be unpacked, <type> given
+def $call_unpack(frame, operand) = $raise(frame', [84, 121, 112, 101, 69, 114, 114, 111, 114, 58, 32, 79, 110,
+      108, 121, 32, 97, 114, 114, 97, 121, 115, 32, 97, 110, 100, 32, 84, 114, 97, 118, 101, 114, 115, 97, 98,
+      108, 101, 115, 32, 99, 97, 110, 32, 98, 101, 32, 117, 110, 112, 97, 99, 107, 101, 100, 44,
+      32] ++ $value_name(slotValue)
+    ++ [32, 103, 105, 118, 101, 110])
+  -- if (frame', slotValue_src) = $read_operand(frame, operand)
+  -- if [slotValue] = $host_type_values(slotValue_src)
+  -- if $simple_value(slotValue) \/ slotValue = UNDEF
+def $call_unpack(frame, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
+
+;; CHECK_UNDEF_ARGS examines only holes below the supplied positional count.
+;; A skipped default or missing required parameter uses the callee's receive
+;; location and stack, before the caller reaches DO_*.
+dec $fill_call_holes(frame, nat, nat) : transition
+dec $filled_default(frame, nat, nat, numericResult) : transition
+def $filled_default(frame, n, n_end, NUM_VALUE slotValue) =
+  $fill_call_holes($write(frame, CV n, slotValue), $(n + 1), n_end)
+def $filled_default(frame, _, _, NUM_ERROR bytes) = $raise(frame, bytes)
+def $filled_default(frame, _, _, NUM_UNSUPPORTED) = FINISH (UNSUPPORTED frame.STDOUT eps)
+
+def $fill_call_holes(frame, n, n) = CONTINUE frame
+def $fill_call_holes(frame, n, n_end) = $fill_call_holes(frame, $(n + 1), n_end)
+  -- if $(n < n_end)
+  -- if frame.SLOTS[n].VALUE =/= UNDEF
+def $fill_call_holes(frame, n, n_end) = $filled_default(frame'', n, n_end, numericResult)
+  -- if $(n < n_end) /\ frame.SLOTS[n].VALUE = UNDEF
+  -- if OPLINE RECV_INIT _ _ _ n_line _ _ _ _ _ _ = frame.CODE[n]
+  -- if frame' = frame[.LINE = n_line][.PC = $(n + 1)]
+  -- if (frame'', numericResult) = $call_default(frame', $(n + 1))
+;; ArgumentCountError: <function>(): Argument #<n> ($<name>) not passed
+def $fill_call_holes(frame, n, n_end) = $raise(frame[.LINE = n_line][.PC = $(n + 1)],
+    [65, 114, 103, 117, 109, 101, 110, 116, 67, 111, 117, 110, 116, 69, 114, 114, 111, 114, 58, 32]
+      ++ frame.FUNCNAME ++ [40, 41, 58, 32] ++ $formal_label(signature?, $(n + 1))
+      ++ [32, 110, 111, 116, 32, 112, 97, 115, 115, 101, 100])
+  -- if $(n < n_end) /\ frame.SLOTS[n].VALUE = UNDEF
+  -- if OPLINE RECV _ _ _ n_line _ _ _ _ _ _ = frame.CODE[n]
+  -- if signature? = $binding_signature(frame, frame.BODYKEY)
+
+dec $resume_with_defaults(transition, runtimeEntry*, bool, nat) : transition
+def $resume_with_defaults(CONTINUE frame, runtimeEntry*, b, n_bound) =
+  CONTINUE frame'[.PENDING = (PENDING_CALL frame.BODYKEY (slotValue* ++ frame.EXTRAARGS) runtimeEntry* b) :: frame'.PENDING]
+  -- if callerFrame :: callerFrame_rest* = frame.CALLERS
+  -- if frame' = $restore_caller(frame, callerFrame, callerFrame_rest*)
+  -- if frameSlot* = frame.SLOTS[0 : n_bound]
+  -- if slotValue* = (frameSlot.VALUE)*
+def $resume_with_defaults(FINISH outcome, _, _, _) = FINISH outcome
+
+def $call_check_undef(frame) = CONTINUE frame
+  -- if PENDING_CALL _ slotValue* _ _ = frame.PENDING[0]
+  -- if ~(UNDEF <- slotValue*)
+def $call_check_undef(frame) =
+  $resume_with_defaults($fill_call_holes(frame', 0, n_bound), runtimeEntry*, b, n_bound)
+  -- if (PENDING_CALL bytes slotValue* runtimeEntry* b) :: pendingCall* = frame.PENDING
+  -- if UNDEF <- slotValue*
+  -- if body = $call_body(frame.FUNCTIONS, bytes)
+  -- if CONTINUE frame' = $enter_user(frame[.PENDING = pendingCall*], UNUSED, bytes, body, slotValue*, runtimeEntry*)
+  -- if n_bound = $(frame'.ARGC - |frame'.EXTRAARGS|)
+
+dec $packed_argument_entries(slotValue*, nat) : runtimeEntry*
+def $packed_argument_entries(eps, _) = eps
+def $packed_argument_entries(slotValue :: slotValue_rest*, n) =
+  (ITEM (INDEX n) slotValue) :: $packed_argument_entries(slotValue_rest*, $(n + 1))
+
+dec $packed_argument_index(nat) : arrayIndex
+def $packed_argument_index(0) = $initial_array_index(0)
+def $packed_argument_index(n) = STORAGE n (PACKED ($array_capacity(n, 8))) false -- if $(n > 0)
+
+dec $packed_arguments(frame, slotValue*) : (frame, slotValue)
+def $packed_arguments(frame, slotValue*) =
+  (frame[.NEXTARRAY = $(frame.NEXTARRAY + 1)], ARRAY_VALUE (FRESH_ARRAY frame.NEXTARRAY) runtimeEntry* arrayIndex eps)
+  -- if runtimeEntry* = $packed_argument_entries(slotValue*, 0)
+  -- if arrayIndex = $packed_argument_index(|slotValue*|)
+
+;; The untyped, all-named case shares the actual argument table. When the CV
+;; or its caller later copies/mutates it the usual reference and COW rules apply.
+dec $has_variadic_hint(frame, nat) : bool
+def $has_variadic_hint(frame, n) = false
+  -- if ARGS _ _ _ arginfo* = $binding_signature(frame, frame.BODYKEY)
+  -- if ARG _ (MASK n_mask) _ = arginfo*[n]
+  -- if $((n_mask \ 33554432) = 0)
+def $has_variadic_hint(_, _) = true -- otherwise
+
+dec $named_entries(slotValue?) : runtimeEntry*
+def $named_entries(eps) = eps
+def $named_entries(slotValue) = $stored_entries(slotValue)
+
+dec $variadic_result(frame, operand, bool) : transition
+def $variadic_result(frame, operand_r, false) = CONTINUE $write(frame, operand_r, slotValue)
+  -- if frame.EXTRAARGS = eps
+  -- if slotValue = frame.NAMEDARGS
+def $variadic_result(frame, operand_r, b_typed) = CONTINUE $write(frame', operand_r, $union_entries(slotValue, runtimeEntry*))
+  -- if b_typed \/ frame.EXTRAARGS =/= eps \/ frame.NAMEDARGS = eps
+  -- if (frame', slotValue) = $packed_arguments(frame, frame.EXTRAARGS)
+  -- if runtimeEntry* = $named_entries(frame.NAMEDARGS)
+
+;; Successful weak coercion replaces the argument itself, retaining its
+;; reference cell when present. Each later check and exception sees the change.
+dec $coerced_extra(frame, slotValue, slotValue) : (frame, slotValue)
+def $coerced_extra(frame, REFERENCE n, slotValue) = ($set_cell(frame, n, slotValue), REFERENCE n)
+def $coerced_extra(frame, _, slotValue) = (frame, slotValue) -- otherwise
+
+dec $type_variadic(frame, operand, nat, nat, runtimeEntry*) : transition
+dec $typed_extra(frame, operand, nat, nat, runtimeEntry*, numericResult) : transition
+def $typed_extra(frame, operand_r, n_formal, n_at, (ITEM (INDEX _) slotValue_old) :: runtimeEntry*, NUM_VALUE slotValue) =
+  $type_variadic(frame'[.EXTRAARGS[n_at] = slotValue_arg], operand_r, n_formal, $(n_at + 1), runtimeEntry*)
+  -- if (frame', slotValue_arg) = $coerced_extra(frame, slotValue_old, slotValue)
+def $typed_extra(frame, operand_r, n_formal, n_at, (ITEM (KEY bytes) slotValue_old) :: runtimeEntry*, NUM_VALUE slotValue) =
+  $type_variadic(frame'[.NAMEDARGS = $store_bucket(slotValue_named, KEY bytes, slotValue_arg)], operand_r, n_formal, n_at, runtimeEntry*)
+  -- if slotValue_named = frame.NAMEDARGS
+  -- if (frame', slotValue_arg) = $coerced_extra(frame, slotValue_old, slotValue)
+def $typed_extra(frame, _, _, _, _, NUM_ERROR bytes) = $raise(frame, bytes)
+def $typed_extra(frame, _, _, _, _, NUM_UNSUPPORTED) = FINISH (UNSUPPORTED frame.STDOUT eps)
+
+def $type_variadic(frame, operand_r, _, _, eps) = $variadic_result(frame, operand_r, true)
+def $type_variadic(frame, operand_r, n_formal, n_at, (ITEM arraykey slotValue) :: runtimeEntry*) =
+  $typed_extra(frame', operand_r, n_formal, n_at, (ITEM arraykey slotValue) :: runtimeEntry*, numericResult)
+  -- if (frame', numericResult) = $call_type_arg(frame, n_formal, $(n_formal + n_at), slotValue)
+
+def $call_recv_variadic(frame, CV n, _) = $variadic_result(frame, CV n, false)
+  -- if ~$has_variadic_hint(frame, n)
+def $call_recv_variadic(frame, CV n, _) =
+  $type_variadic(frame, CV n, $(n + 1), 0, $packed_argument_entries(frame.EXTRAARGS, 0) ++ runtimeEntry*)
+  -- if $has_variadic_hint(frame, n)
+  -- if runtimeEntry* = $named_entries(frame.NAMEDARGS)

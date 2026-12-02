@@ -3,34 +3,64 @@ syntax iteratorPosition = ITER_AT arrayId nat
 syntax foreachIterator = SNAPSHOT nat nat | LIVE nat iteratorPosition iteratorPosition*
 syntax symbolRow = SYMBOL bytes nat
 syntax frameSlot = { VALUE slotValue, OWNS bool }
-syntax pendingCall = PENDING_CALL bytes slotValue*
+;; The positional slots include holes left by named sends. Extra names retain send order.
+;; CHECK_FUNC_ARG records whether the following fetch must provide a reference.
+syntax pendingCall = PENDING_CALL bytes slotValue* runtimeEntry* bool
+syntax argumentTarget = ARG_POS nat | ARG_NAME bytes
+syntax argumentResolution = ARG_TARGET argumentTarget | ARG_ERROR bytes | ARG_UNSUPPORTED
+syntax staticLocal = STATIC_LOCAL bytes nat nat
 syntax constantCacheEntry = CACHED_CONSTANT bytes nat bytes
+syntax defaultCacheEntry = CACHED_DEFAULT bytes nat slotValue
 ;; A DO opline suspends this invocation until its callee returns into DEST.
+;; NAMEDARGS retains the extra named arguments for variadic receive and stack traces.
 syntax callerFrame = {
   CODE instruction*, POOL poolentry*, PC nat, SLOTS frameSlot*, ITERATORS foreachIterator*,
   LINE nat, NAMES bytes*, SYMBOLS slotValue, MISSING nat, STRICT bool, TRIES tryregion*,
-  BODYKEY bytes, FUNCNAME bytes, ARGC nat, EXTRAARGS slotValue*, PENDING pendingCall*, DEST operand
+  BODYKEY bytes, FUNCNAME bytes, ARGC nat, EXTRAARGS slotValue*, NAMEDARGS slotValue?, PENDING pendingCall*, DEST operand
 }
 dec $owned(slotValue) : frameSlot
 def $owned(slotValue) = { VALUE slotValue, OWNS true }
 syntax frame = {
   CODE instruction*, POOL poolentry*, PC nat, SLOTS frameSlot*, NEXTARRAY nat, BORROWED borrowedTable*,
   CELLS slotValue*, ITERATORS foreachIterator*, FILE bytes, SCRIPT bytes, LINE nat, NAMES bytes*, SYMBOLS slotValue, MISSING nat,
-  PREDEFINED predefinedConstants, CONSTANTS runtimeEntry*, CACHE constantCacheEntry*, STRICT bool, TRIES tryregion*, STDOUT bytes,
-  FUNCTIONS namedBody*, BODYKEY bytes, FUNCNAME bytes, ARGC nat, EXTRAARGS slotValue*, PENDING pendingCall*, CALLERS callerFrame*
+  PREDEFINED predefinedConstants, CONSTANTS runtimeEntry*, CACHE constantCacheEntry*, DEFAULTS defaultCacheEntry*, STRICT bool, TRIES tryregion*, STDOUT bytes,
+  FUNCTIONS namedBody*, MAINSTATICS zval?, STATICLOCALS staticLocal*, BODYKEY bytes, FUNCNAME bytes,
+  ARGC nat, EXTRAARGS slotValue*, NAMEDARGS slotValue?, PENDING pendingCall*, CALLERS callerFrame*
 }
 syntax transition = CONTINUE frame | FINISH outcome
 
 dec $call_body(namedBody*, bytes) : body?
-dec $enter_user(frame, operand, bytes, body, slotValue*) : transition
+dec $enter_user(frame, operand, bytes, body, slotValue*, runtimeEntry*) : transition
 dec $restore_caller(frame, callerFrame, callerFrame*) : frame
 dec $return_result(frame, slotValue) : transition
+dec $return_by_ref(frame, operand, nat) : transition
 dec $call_init(frame, opcode, operand, extension?) : transition
-dec $call_send(frame, opcode, operand, nat) : transition
-dec $call_check_arg(frame, nat) : transition
+dec $resolve_argument(frame, operand) : argumentResolution
+dec $argument_target_mode(frame, argumentTarget) : nat?
+dec $checked_argument_mode(frame, operand) : nat?
+dec $set_argument(frame, argumentTarget, slotValue) : frame
+dec $argument_label(frame, argumentTarget) : bytes
+dec $call_send(frame, opcode, operand, operand) : transition
+dec $call_check_arg(frame, operand) : transition
 dec $call_fetch_arg(frame, opcode, operand, operand, operand, extension?) : transition
+dec $call_unpack(frame, operand) : transition
+dec $call_check_undef(frame) : transition
 dec $call_do(frame, opcode, operand) : transition
-dec $call_recv(frame, nat, operand) : transition
+dec $call_recv(frame, nat) : transition
+dec $call_recv_init(frame, nat, operand) : transition
+dec $call_recv_variadic(frame, operand, operand) : transition
+dec $call_type_arg(frame, nat, nat, slotValue) : (frame, numericResult)
+dec $call_weak_integer(slotValue) : numericResult?
+dec $call_default(frame, nat) : (frame, numericResult)
+dec $call_verify_return(frame, operand, operand) : transition
+dec $call_verify_never(frame) : transition
+dec $bind_static(frame, nat, operand) : transition
+dec $bind_init_static(frame, nat, nat) : transition
+dec $inspect_opcode(frame, opcode, operand, operand) : transition
+dec $inspection_builtin(bytes) : bool
+dec $inspection_position_name() : bytes
+dec $func_get_arg_name() : bytes
+dec $inspect_builtin(frame, operand, bytes, slotValue*) : transition
 
 dec $global_names(bytes*) : bytes*
 dec $initial_global(bytes, bytes) : slotValue
@@ -50,15 +80,26 @@ def $ext_value(EXT_VALUE n) = n
 
 ;; Each literal table carries its own immutability. Unlabelled nested arrays share a root and have distinct key paths.
 ;; A shared literal starts a new root wherever the unit names it.
-dec $runtime_value(zval, literalRoot, arraykey*) : slotValue
-def $runtime_value(ARRAY (ENTRY arraykey zval)* i? literalCursor? literalLayout? b_immutable, literalRoot, arraykey_path*) =
+dec $literal_expression_value(zval, literalRoot, arraykey*) : slotValue
+def $literal_expression_value(ARRAY (ENTRY arraykey zval)* i? literalCursor? literalLayout? b_immutable, literalRoot, arraykey_path*) =
   ARRAY_VALUE (LITERAL_ARRAY literalRoot arraykey_path*) runtimeEntry* (STORAGE ($array_next(runtimeEntry*, i?)) arrayLayout b_immutable)
     ($literal_pointer(arrayLayout, runtimeEntry*, literalCursor?))
-  -- if runtimeEntry* = (ITEM arraykey $runtime_value(zval, literalRoot, arraykey_path* ++ [arraykey]))*
+  -- if runtimeEntry* = (ITEM arraykey $literal_expression_value(zval, literalRoot, arraykey_path* ++ [arraykey]))*
   -- if arrayLayout = $literal_layout(runtimeEntry*, literalLayout?)
-def $runtime_value(SHARED_ARRAY n zval, _, _) = $runtime_value(zval, SHARED_LITERAL n, eps)
-def $runtime_value(zval, _, _) = zval
+def $literal_expression_value(SHARED_ARRAY n zval, _, _) = $literal_expression_value(zval, SHARED_LITERAL n, eps)
+def $literal_expression_value(zval, _, _) = zval
   -- otherwise
+
+;; Only deferred initializers inspect string interning. Ordinary operands see PHP bytes.
+dec $unmark_strings(slotValue) : slotValue
+def $unmark_strings(REFCOUNTED_STRING bytes) = STRING bytes
+def $unmark_strings(ARRAY_VALUE arrayId (ITEM arraykey slotValue)* arrayIndex? n?) =
+  ARRAY_VALUE arrayId (ITEM arraykey $unmark_strings(slotValue))* arrayIndex? n?
+def $unmark_strings(slotValue) = slotValue -- otherwise
+
+dec $runtime_value(zval, literalRoot, arraykey*) : slotValue
+def $runtime_value(zval, literalRoot, arraykey*) =
+  $unmark_strings($literal_expression_value(zval, literalRoot, arraykey*))
 
 dec $deref(frame, slotValue) : slotValue
 dec $bind(frame, operand, slotValue) : frame
@@ -89,6 +130,9 @@ def $raw_read(frame, LIT n) = $runtime_value(zval, POOL_LITERAL frame.BODYKEY n,
 def $raw_read(frame, CV n) = $slot_value(frame, n)
 def $raw_read(frame, TMP n) = $slot_value(frame, n)
 def $raw_read(frame, VAR n) = $slot_value(frame, n)
+
+dec $pool_name(frame, nat) : bytes
+def $pool_name(frame, n) = bytes -- if STRING bytes = $raw_read(frame, LIT n)
 
 dec $read(frame, operand) : slotValue
 def $read(frame, operand) = $cell_value(frame.BORROWED, frame.CELLS, $raw_read(frame, operand))
@@ -167,7 +211,8 @@ def $protected(TRY n_start n_catch _ n_end, n_pc) =
   $(n_start <= n_pc) /\ ($(n_pc < n_catch) \/ $(n_pc <= n_end))
 
 dec $raise(frame, bytes) : transition
-dec $raise_strlen(frame, bytes, slotValue*) : transition
+dec $raise_builtin(frame, bytes, slotValue*, bytes) : transition
+dec $builtin_count_error(bytes, nat, nat) : bytes
 dec $missing_call_arguments(frame, nat, nat, nat) : transition
 dec $apply_length(frame, operand, slotValue, lengthResult, bool) : transition
 dec $call_strlen(frame, operand, slotValue*) : transition
@@ -319,15 +364,26 @@ dec $step(frame, opcode, operand, operand, operand, extension?, smartbranch?) : 
 def $step(frame, NOP, _, _, _, _, _) = CONTINUE frame
 def $step(frame, opcode, _, _, operand_b, extension?, _) = $call_init(frame, opcode, operand_b, extension?)
   -- if opcode <- [INIT_FCALL, INIT_FCALL_BY_NAME]
-def $step(frame, opcode, _, operand_a, IMM n, _, _) = $call_send(frame, opcode, operand_a, n)
-  -- if opcode <- [SEND_VAL, SEND_VAL_EX, SEND_VAR, SEND_VAR_EX, SEND_VAR_NO_REF_EX, SEND_FUNC_ARG, SEND_USER]
-def $step(frame, CHECK_FUNC_ARG, _, _, IMM n, _, _) = $call_check_arg(frame, n)
+def $step(frame, opcode, _, operand_a, operand_b, _, _) = $call_send(frame, opcode, operand_a, operand_b)
+  -- if opcode <- [SEND_VAL, SEND_VAL_EX, SEND_VAR, SEND_VAR_EX, SEND_VAR_NO_REF, SEND_VAR_NO_REF_EX, SEND_REF, SEND_FUNC_ARG, SEND_USER]
+def $step(frame, CHECK_FUNC_ARG, _, _, operand_b, _, _) = $call_check_arg(frame, operand_b)
+def $step(frame, SEND_UNPACK, _, operand_a, _, _, _) = $call_unpack(frame, operand_a)
+def $step(frame, CHECK_UNDEF_ARGS, _, _, _, _, _) = $call_check_undef(frame)
 def $step(frame, opcode, operand_r, operand_a, operand_b, extension?, _) =
   $call_fetch_arg(frame, opcode, operand_r, operand_a, operand_b, extension?)
   -- if opcode <- [FETCH_FUNC_ARG, FETCH_DIM_FUNC_ARG]
 def $step(frame, opcode, operand_r, _, _, _, _) = $call_do(frame, opcode, operand_r)
   -- if opcode <- [DO_ICALL, DO_UCALL, DO_FCALL, DO_FCALL_BY_NAME]
-def $step(frame, RECV, _, IMM n, operand_mask, _, _) = $call_recv(frame, n, operand_mask)
+def $step(frame, RECV, _, IMM n, _, _, _) = $call_recv(frame, n)
+def $step(frame, RECV_INIT, _, IMM n, operand_default, _, _) = $call_recv_init(frame, n, operand_default)
+def $step(frame, RECV_VARIADIC, operand_r, _, operand_mask, _, _) = $call_recv_variadic(frame, operand_r, operand_mask)
+def $step(frame, VERIFY_RETURN_TYPE, operand_r, operand_a, _, _, _) = $call_verify_return(frame, operand_r, operand_a)
+def $step(frame, VERIFY_NEVER_TYPE, _, _, _, _, _) = $call_verify_never(frame)
+def $step(frame, RETURN_BY_REF, _, operand_a, _, extension?, _) = $return_by_ref(frame, operand_a, $ext_value(extension?))
+def $step(frame, opcode, operand_r, operand_a, _, _, _) = $inspect_opcode(frame, opcode, operand_r, operand_a)
+  -- if opcode <- [FUNC_NUM_ARGS, FUNC_GET_ARGS]
+def $step(frame, BIND_STATIC, _, CV n, operand_b, _, _) = $bind_static(frame, n, operand_b)
+def $step(frame, BIND_INIT_STATIC_OR_JMP, _, CV n, TARGET n_target, _, _) = $bind_init_static(frame, n, n_target)
 def $step(frame, COPY_TMP, operand_r, operand_src, _, _, _) =
   CONTINUE $write(frame, operand_r, $temporary_value(frame, operand_src))
 def $step(frame, JMP, _, TARGET n, _, _, _) = CONTINUE frame[.PC = n]
@@ -422,7 +478,8 @@ def $host_operand(_, _) = false -- otherwise
 dec $handles_host_input(opcode) : bool
 def $handles_host_input(opcode) = ($binary_kind(opcode) =/= eps) \/
   (opcode <- [ASSIGN, ASSIGN_OP, ASSIGN_REF, MAKE_REF, SEPARATE, COPY_TMP, QM_ASSIGN, FREE, FE_FREE, CHECK_VAR, UNSET_CV, CONCAT, FAST_CONCAT,
-              RETURN, SEND_VAL, SEND_VAL_EX, SEND_VAR, SEND_VAR_EX, SEND_VAR_NO_REF_EX, SEND_FUNC_ARG, SEND_USER, FETCH_FUNC_ARG, FETCH_DIM_FUNC_ARG,
+              RETURN, RETURN_BY_REF, SEND_VAL, SEND_VAL_EX, SEND_VAR, SEND_VAR_EX, SEND_VAR_NO_REF, SEND_VAR_NO_REF_EX, SEND_REF,
+              SEND_FUNC_ARG, SEND_USER, SEND_UNPACK, FETCH_FUNC_ARG, FETCH_DIM_FUNC_ARG, VERIFY_RETURN_TYPE, BIND_STATIC, BIND_INIT_STATIC_OR_JMP,
               TYPE_CHECK, GET_TYPE, COUNT, CAST, CASE, CASE_STRICT, ISSET_ISEMPTY_CV, INIT_ARRAY, ADD_ARRAY_ELEMENT, BIND_GLOBAL,
               FETCH_DIM_R, FETCH_DIM_IS, ISSET_ISEMPTY_DIM_OBJ, ARRAY_KEY_EXISTS, UNSET_DIM,
               FE_RESET_R, FE_RESET_RW, FE_FETCH_RW, FETCH_LIST_W, SWITCH_LONG, SWITCH_STRING, MATCH])
@@ -457,10 +514,11 @@ def $run(frame) = $resume($release_inputs(transition, opcode, operand_r, operand
   -- if transition = $checked_step(frame[.PC = $(frame.PC + 1)][.LINE = n], opcode, operand_r, operand_a, operand_b, extension?, smartbranch?)
 
 dec $execute(unit, bytes, bytes, predefinedConstants) : outcome
-def $execute(UNIT bytes_file n_halt? bytes_auto* (BODY (BODYDECL _ n_flags _ _ _ _ _) (FRAME n _ bytes_cv* _) poolentry* tryregion* _ _ instruction*) namedBody* _, _, bytes_script, predefinedConstants)
+def $execute(UNIT bytes_file n_halt? bytes_auto* (BODY (BODYDECL _ n_flags _ _ _ _ _) (FRAME n _ bytes_cv* zval_static?) poolentry* tryregion* _ _ instruction*) namedBody* _, _, bytes_script, predefinedConstants)
   = $run($start_symbols({ CODE instruction*, POOL poolentry*, PC 0, SLOTS (($owned(slotValue))* ++ [$owned(NULL)]), NEXTARRAY 0, BORROWED eps,
            CELLS eps, ITERATORS eps, FILE bytes_file, SCRIPT bytes_script, LINE 0, NAMES bytes_cv*,
            SYMBOLS ARRAY_VALUE SYMBOL_TABLE eps (STORAGE (-9223372036854775808) (MIXED 64 eps) false) eps, MISSING $(|slotValue*|),
-           PREDEFINED predefinedConstants, CONSTANTS $initial_constants(bytes_file, n_halt?), CACHE eps, STRICT $(n_flags >= 2147483648), TRIES tryregion*, STDOUT eps,
-           FUNCTIONS namedBody*, BODYKEY eps, FUNCNAME eps, ARGC 0, EXTRAARGS eps, PENDING eps, CALLERS eps }, bytes_auto*))
+           PREDEFINED predefinedConstants, CONSTANTS $initial_constants(bytes_file, n_halt?), CACHE eps, DEFAULTS eps, STRICT $(n_flags >= 2147483648), TRIES tryregion*, STDOUT eps,
+           FUNCTIONS namedBody*, MAINSTATICS zval_static?, STATICLOCALS eps, BODYKEY eps, FUNCNAME eps, ARGC 0,
+           EXTRAARGS eps, NAMEDARGS eps, PENDING eps, CALLERS eps }, bytes_auto*))
   -- if slotValue* = $empty_slots($(|bytes_cv*| + n))

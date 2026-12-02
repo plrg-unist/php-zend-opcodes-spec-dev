@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any
 
 sys.dont_write_bytecode = True
-from zend_fixtures import PROFILES, ROOT, TESTS, compare, corpus, expected_error, read_fixture, run_php
-
-
-Observation = bytes | int
-Divergence = dict[str, tuple[Observation, Observation]]
+from zend_fixtures import (
+    PROFILES, ROOT, TESTS, Divergence, Observation, case_divergence, check_observation,
+    compare, compare_execution, corpus, expected_error, expected_observation, observation, octets, read_fixture,
+    run_php, semantics_rows, unique_fields,
+)
 
 
 @dataclass
@@ -53,54 +53,6 @@ class Coverage:
             raise ValueError("definition or step order changed across runs")
         self.steps = steps
         self.hits.update(hits)
-
-
-def octets(value: object) -> bytes:
-    if not isinstance(value, list) or any(type(byte) is not int for byte in value):
-        raise ValueError(f"expected an array of octets, got {value!r}")
-    return bytes(value)
-
-
-def observation(name: str, value: object) -> Observation:
-    if name == "exit_status":
-        if type(value) is not int or not 0 <= value <= 255:
-            raise ValueError(f"invalid exit_status {value!r}")
-        return value
-    return octets(value)
-
-
-def read_divergence(value: object) -> Divergence:
-    if not isinstance(value, dict) or value.keys() - {"rationale", "stdout", "stderr", "exit_status"}:
-        raise ValueError(f"invalid divergence fields in {value!r}")
-    rationale = value.get("rationale")
-    if not isinstance(rationale, str) or not Path(rationale).is_relative_to("design-docs"):
-        raise ValueError("divergence requires a rationale path under design-docs/")
-    document = (ROOT / rationale).resolve()
-    if not document.is_relative_to(ROOT / "design-docs") or document.suffix != ".md" or not document.is_file():
-        raise ValueError(f"invalid divergence rationale {rationale!r}")
-    fields: Divergence = {}
-    for name, pair in value.items():
-        if name == "rationale":
-            continue
-        if not isinstance(pair, dict) or pair.keys() != {"zend", "spec"}:
-            raise ValueError(f"divergence {name} requires exact zend and spec values")
-        zend = observation(name, pair["zend"])
-        spec = observation(name, pair["spec"])
-        if zend == spec:
-            raise ValueError(f"divergence {name} must differ between Zend and the spec")
-        fields[name] = (zend, spec)
-    if not fields:
-        raise ValueError("divergence requires at least one differing field")
-    return fields
-
-
-def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    fields = {}
-    for name, value in pairs:
-        if name in fields:
-            raise ValueError(f"duplicate JSON field {name!r}")
-        fields[name] = value
-    return fields
 
 
 def constant_key(name: str) -> str:
@@ -218,10 +170,7 @@ def case_inputs(
 def read_cases(fixtures: list[Path]) -> dict[Path, list[Case]]:
     groups: dict[Path, list[Case]] = {}
     bases: dict[Path | None, BaseInputs] = {None: read_inputs(ROOT / "runtime-inputs.json")}
-    rows = json.loads((TESTS / "semantics.json").read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-    if not isinstance(rows, list):
-        raise ValueError("expected a semantics manifest array")
-    for row in rows:
+    for row in semantics_rows():
         if (not isinstance(row, dict) or not isinstance(row.get("fixture"), str)
                 or not isinstance(row.get("stdin", ""), str)):
             raise ValueError(f"invalid semantics case {row!r}")
@@ -238,7 +187,7 @@ def read_cases(fixtures: list[Path]) -> dict[Path, list[Case]]:
         if kind != "malformed" and expected_error(fixture) is not None:
             raise ValueError(f"native rejection fixture requires a malformed expectation: {fixture}")
         expected = {
-            name: value.encode() if name != "exit_status" and isinstance(value, str) else observation(name, value)
+            name: expected_observation(name, value)
             for name, value in row.items() if name in ("stdout", "stderr", "exit_status")
         }
         if (kind == "malformed" and expected) or (kind != "php" and "exit_status" in expected):
@@ -246,12 +195,10 @@ def read_cases(fixtures: list[Path]) -> dict[Path, list[Case]]:
         compare_zend = row.get("compare_zend", kind == "php")
         if type(compare_zend) is not bool or (compare_zend and kind != "php"):
             raise ValueError("compare_zend must be boolean and can be true only for php outcomes")
-        if "divergence" in row and not compare_zend:
-            raise ValueError("divergence requires a native Zend comparison")
         if kind == "php" and not compare_zend and expected.keys() != {"stdout", "stderr", "exit_status"}:
             raise ValueError("a spec-only php case requires stdout, stderr and exit_status")
-        divergence = read_divergence(row["divergence"]) if "divergence" in row else {}
-        if expected.keys() & divergence.keys():
+        divergence = case_divergence(row)
+        if divergence.profile is None and expected.keys() & divergence.fields.keys():
             raise ValueError("an observation cannot have both a shared and a divergent expectation")
         path = None
         if "inputs_file" in row:
@@ -338,14 +285,8 @@ def coverage_hits(report: Path) -> tuple[list[str], set[int]]:
     return steps, hits
 
 
-def check_observation(label: str, expected: Observation, actual: Observation) -> None:
-    if isinstance(expected, bytes) and isinstance(actual, bytes):
-        compare(label, expected, actual)
-    elif actual != expected:
-        raise ValueError(f"{label}: expected {expected!r}, got {actual!r}")
-
-
-def check_case(binary: Path, php: Path, profile: str, listing: Path, case: Case, report: Path) -> None:
+def check_case(binary: Path, php: Path, profile: str, listing: Path, case: Case, report: Path,
+               source: Path | None = None) -> None:
     stdin = case.stdin.read_bytes() if case.stdin else b""
     flags = case.spec_flags
     if flags is not None:
@@ -369,12 +310,16 @@ def check_case(binary: Path, php: Path, profile: str, listing: Path, case: Case,
         spec_expected = case.expected.copy()
         if case.compare_zend:
             reference = run_php(php, profile, listing, load=True, stdin=stdin, constants=case.inputs["constants"])
-            for name, zend in (
-                ("stdout", reference.stdout), ("stderr", reference.stderr), ("exit_status", reference.status),
-            ):
+            differences = case.divergence.for_profile(profile)
+            if case.divergence.has_source():
+                if source is None:
+                    raise ValueError("missing original PHP source for source/reload comparison")
+                compare_execution(run_php(php, profile, source, stdin=stdin), reference, differences)
+            for name, zend in reference.observations().items():
                 shared = case.expected.get(name, zend)
-                expected_zend, spec_expected[name] = case.divergence.get(name, (shared, shared))
-                check_observation(f"Zend {name}", expected_zend, zend)
+                values = differences.get(name, {})
+                check_observation(f"Zend {name}", values.get("zend", shared), zend)
+                spec_expected[name] = values.get("spec", shared)
         for name, actual in (
             ("stdout", normal.stdout), ("stderr", normal.stderr), ("exit_status", normal.returncode),
         ):
@@ -403,6 +348,7 @@ def check_profile(binary: Path, php: Path, fixture: Path, profile: str, variants
             listing = directory / "program.zop"
             report = directory / "coverage.txt"
             data, _ = read_fixture(fixture)
+            source = None
             if fixture.suffix != ".zop":
                 source = directory / fixture.with_suffix(".php").name
                 source.write_bytes(data)
@@ -410,7 +356,7 @@ def check_profile(binary: Path, php: Path, fixture: Path, profile: str, variants
             listing.write_bytes(data)
             for number, case in enumerate(variants, 1):
                 label = f"{name} [{profile}, case {number}, {case.stdin.name if case.stdin else 'empty stdin'}]"
-                check_case(binary, php, profile, listing, case, report)
+                check_case(binary, php, profile, listing, case, report, source)
                 if case.kind != "malformed":
                     coverage.merge(*coverage_hits(report))
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:

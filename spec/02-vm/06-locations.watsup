@@ -123,15 +123,15 @@ def $release(frame, TMP n, operand_r) = $release_slot(frame, n, operand_r)
 def $release(frame, VAR n, operand_r) = $release_slot(frame, n, operand_r)
 def $release(frame, _, _) = frame
   -- otherwise
-;; Named fetches release the name in their handler. RETURN has already dropped
-;; the returning frame and resumed the caller.
+;; A return has already resumed its caller. A return check leaves its input
+;; for the following return. Named fetches release the name in their handler.
 def $release_inputs(CONTINUE frame, opcode, _, _, _) = CONTINUE frame
-  -- if opcode <- [RETURN, FE_FETCH_R, FE_FETCH_RW, FETCH_R, FETCH_W, FETCH_RW, FETCH_IS, FETCH_UNSET, FETCH_FUNC_ARG]
+  -- if opcode <- [RETURN, RETURN_BY_REF, VERIFY_RETURN_TYPE, FE_FETCH_R, FE_FETCH_RW, FETCH_R, FETCH_W, FETCH_RW, FETCH_IS, FETCH_UNSET, FETCH_FUNC_ARG]
 def $release_inputs(CONTINUE frame, opcode, operand_r, _, operand_b) = CONTINUE $release(frame, operand_b, operand_r)
   -- if opcode <- [COPY_TMP, SEPARATE, FETCH_LIST_R, FETCH_LIST_W, CASE, CASE_STRICT, SWITCH_LONG, SWITCH_STRING, MATCH, JMP_NULL]
 def $release_inputs(CONTINUE frame, opcode, operand_r, operand_a, operand_b) =
   CONTINUE $release($release(frame, operand_a, operand_r), operand_b, operand_r)
-  -- if ~(opcode <- [RETURN, FE_FETCH_R, FE_FETCH_RW, FETCH_R, FETCH_W, FETCH_RW, FETCH_IS, FETCH_UNSET, FETCH_FUNC_ARG, COPY_TMP, SEPARATE, FETCH_LIST_R, FETCH_LIST_W, CASE, CASE_STRICT, SWITCH_LONG, SWITCH_STRING, MATCH, JMP_NULL])
+  -- if ~(opcode <- [RETURN, RETURN_BY_REF, VERIFY_RETURN_TYPE, FE_FETCH_R, FE_FETCH_RW, FETCH_R, FETCH_W, FETCH_RW, FETCH_IS, FETCH_UNSET, FETCH_FUNC_ARG, COPY_TMP, SEPARATE, FETCH_LIST_R, FETCH_LIST_W, CASE, CASE_STRICT, SWITCH_LONG, SWITCH_STRING, MATCH, JMP_NULL])
 def $release_inputs(FINISH outcome, _, _, _, _) = FINISH outcome
 
 dec $false_array_frame(frame, slotValue) : frame

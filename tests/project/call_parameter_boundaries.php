@@ -9,7 +9,7 @@ function callTarget($mode) {
     case "intersection": receiveIntersection($value); break;
     case "ref-dimension": receiveReference($list[0]); break;
     case "ref-literal": receiveReference(7); break;
-    case "builtin": call_user_func("bin2hex", $value); break;
+    case "builtin": call_user_func("bin2hex", $missing); break;
     case "variadic": receiveVariadic($value, $value); break;
     default: receiveNone($value, $value);
     }

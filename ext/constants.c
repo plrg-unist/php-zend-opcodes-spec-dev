@@ -126,6 +126,8 @@ static bool add_constant(HashTable *table, zend_string *name, zval *input, zend_
     if (!decode_value(input, &value, unavailable_stream)) {
         return false;
     }
+    /* Zend interns the values of startup string constants. */
+    if (Z_TYPE(value) == IS_STRING) ZVAL_INTERNED_STR(&value, zo_intern_string(Z_STR(value)));
     /* zend_register_constant folds only the namespace prefix before the first
      * NUL. Building the initial table must not emit PHP declaration diagnostics. */
     zend_string *key = zend_string_copy(name);

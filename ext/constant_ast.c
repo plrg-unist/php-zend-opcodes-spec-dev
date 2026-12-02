@@ -82,7 +82,9 @@ void zo_put_expression(zo_writer *writer, zend_ast *ast)
     smart_str_append_printf(out, "%u %u", attr, zend_ast_get_lineno(ast));
     if (ast->kind == ZEND_AST_ZVAL || ast->kind == ZEND_AST_CONSTANT) {
         smart_str_appendc(out, ' ');
-        zo_put_value(writer, &((zend_ast_zval *)ast)->val);
+        zval *value = &((zend_ast_zval *)ast)->val;
+        if (ast->kind == ZEND_AST_CONSTANT) zo_put_string(out, Z_STR_P(value));
+        else zo_put_value(writer, value);
     } else if (ast->kind == ZEND_AST_OP_ARRAY) {
         smart_str_appendc(out, '\n');
         zo_print_body(writer, zend_ast_get_op_array(ast)->op_array);

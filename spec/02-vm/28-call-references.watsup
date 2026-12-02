@@ -1,0 +1,142 @@
+;; CHECK_FUNC_ARG sets the passing mode on the pending call before evaluating
+;; the argument expression. A nested call has its own independent mode.
+dec $pending_send_ref(frame) : bool
+def $pending_send_ref(frame) = b -- if PENDING_CALL _ _ _ b = frame.PENDING[0]
+
+def $call_check_arg(frame, operand) =
+  CONTINUE frame[.PENDING[0] = PENDING_CALL bytes slotValue* runtimeEntry* (n_mode =/= 0)]
+  -- if n_mode = $checked_argument_mode(frame, operand)
+  -- if PENDING_CALL bytes slotValue* runtimeEntry* _ = frame.PENDING[0]
+def $call_check_arg(frame, _) = FINISH (UNSUPPORTED frame.STDOUT eps) -- otherwise
+
+dec $temporary_expression(operand) : bool
+def $temporary_expression(LIT _) = true
+def $temporary_expression(TMP _) = true
+def $temporary_expression(_) = false -- otherwise
+
+def $call_fetch_arg(frame, FETCH_FUNC_ARG, operand_r, operand_a, _, extension?) =
+  $checked_step(frame, FETCH_W, operand_r, operand_a, UNUSED, extension?, eps)
+  -- if $pending_send_ref(frame)
+def $call_fetch_arg(frame, FETCH_FUNC_ARG, operand_r, operand_a, _, extension?) =
+  $checked_step(frame, FETCH_R, operand_r, operand_a, UNUSED, extension?, eps)
+  -- if ~$pending_send_ref(frame)
+;; Error: Cannot use temporary expression in write context
+def $call_fetch_arg(frame, FETCH_DIM_FUNC_ARG, _, operand_a, _, _) =
+  $raise(frame, [69, 114, 114, 111, 114, 58, 32, 67, 97, 110, 110, 111, 116, 32, 117, 115, 101, 32, 116, 101,
+      109, 112, 111, 114, 97, 114, 121, 32, 101, 120, 112, 114, 101, 115, 115, 105, 111, 110, 32, 105,
+      110, 32, 119, 114, 105, 116, 101, 32, 99, 111, 110, 116, 101, 120, 116])
+  -- if $pending_send_ref(frame) /\ $temporary_expression(operand_a)
+def $call_fetch_arg(frame, FETCH_DIM_FUNC_ARG, operand_r, operand_a, operand_k, extension?) =
+  $checked_step(frame, FETCH_DIM_W, operand_r, operand_a, operand_k, extension?, eps)
+  -- if $pending_send_ref(frame) /\ ~$temporary_expression(operand_a)
+;; Error: Cannot use [] for reading
+def $call_fetch_arg(frame, FETCH_DIM_FUNC_ARG, _, _, UNUSED, _) =
+  $raise(frame, [69, 114, 114, 111, 114, 58, 32, 67, 97, 110, 110, 111, 116, 32, 117, 115, 101, 32, 91, 93,
+      32, 102, 111, 114, 32, 114, 101, 97, 100, 105, 110, 103])
+  -- if ~$pending_send_ref(frame)
+def $call_fetch_arg(frame, FETCH_DIM_FUNC_ARG, operand_r, operand_a, operand_k, extension?) =
+  $checked_step(frame, FETCH_DIM_R, operand_r, operand_a, operand_k, extension?, eps)
+  -- if ~$pending_send_ref(frame) /\ operand_k =/= UNUSED
+
+;; SEND_VAL and SEND_VAR encode by-value passing directly. Checked sends
+;; consult the signature after resolving the target but before reading the value.
+syntax sendAction = ARG_COPY | ARG_BIND | ARG_CALL_RESULT | ARG_REJECT | ARG_CALLBACK nat?
+dec $send_action(frame, opcode, nat?) : sendAction?
+def $send_action(_, opcode, _) = ARG_COPY -- if opcode <- [SEND_VAL, SEND_VAR]
+def $send_action(_, SEND_REF, _) = ARG_BIND
+def $send_action(_, SEND_VAR_NO_REF, _) = ARG_CALL_RESULT
+def $send_action(frame, SEND_FUNC_ARG, _) = ARG_BIND -- if $pending_send_ref(frame)
+def $send_action(frame, SEND_FUNC_ARG, _) = ARG_COPY -- if ~$pending_send_ref(frame)
+def $send_action(_, SEND_VAR_EX, n_mode) = ARG_BIND -- if n_mode =/= 0
+def $send_action(_, opcode, 0) = ARG_COPY -- if opcode <- [SEND_VAR_EX, SEND_VAR_NO_REF_EX]
+def $send_action(_, SEND_VAL_EX, n_mode) = ARG_COPY -- if n_mode =/= 1
+def $send_action(_, SEND_VAL_EX, 1) = ARG_REJECT
+def $send_action(_, SEND_USER, n_mode?) = ARG_CALLBACK n_mode?
+def $send_action(_, SEND_VAR_NO_REF_EX, 1) = ARG_CALL_RESULT
+def $send_action(_, _, _) = eps -- otherwise
+
+dec $pending_display_name(frame) : bytes
+def $pending_display_name(frame) = bytes
+  -- if PENDING_CALL bytes_key _ _ _ = frame.PENDING[0]
+  -- if BODY (BODYDECL bytes _ _ _ _ _ _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, bytes_key)
+
+dec $send_ready(frame, sendAction?, operand, argumentTarget) : transition
+def $send_ready(frame, ARG_COPY, operand, argumentTarget) =
+  CONTINUE $set_argument(frame', argumentTarget, slotValue)
+  -- if (frame', slotValue) = $read_operand(frame, operand)
+def $send_ready(frame, ARG_BIND, operand, argumentTarget) =
+  CONTINUE $set_argument(frame', argumentTarget, slotValue)
+  -- if (frame', slotValue) = $as_reference(frame, operand)
+def $send_ready(frame, ARG_CALL_RESULT, operand, argumentTarget) =
+  CONTINUE $set_argument(frame, argumentTarget, slotValue)
+  -- if slotValue = $raw_read(frame, operand)
+  -- if $is_reference(slotValue)
+;; Notice: Only variables should be passed by reference
+def $send_ready(frame, ARG_CALL_RESULT, operand, argumentTarget) =
+  CONTINUE $set_argument($report(frame', NOTICE, [79, 110, 108, 121, 32, 118, 97, 114, 105, 97, 98, 108, 101, 115, 32, 115, 104, 111, 117, 108,
+      100, 32, 98, 101, 32, 112, 97, 115, 115, 101, 100, 32, 98, 121, 32, 114, 101, 102, 101, 114,
+      101, 110, 99, 101]), argumentTarget, slotValue_ref)
+  -- if slotValue = $raw_read(frame, operand)
+  -- if ~$is_reference(slotValue)
+  -- if (frame', slotValue_ref) = $new_reference(frame, slotValue)
+;; Error: <function>(): Argument #<n> ($<name>) could not be passed by reference
+def $send_ready(frame, ARG_REJECT, _, argumentTarget) =
+  $raise(frame, [69, 114, 114, 111, 114, 58, 32] ++ $pending_display_name(frame) ++ [40, 41, 58, 32] ++ $argument_label(frame, argumentTarget)
+    ++ [32, 99, 111, 117, 108, 100, 32, 110, 111, 116, 32, 98, 101, 32, 112, 97, 115, 115, 101, 100,
+      32, 98, 121, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101])
+;; SEND_USER reads the variable before inspecting the callback's signature.
+dec $send_callback(frame, nat?, argumentTarget, slotValue) : transition
+def $send_ready(frame, ARG_CALLBACK n_mode?, operand, argumentTarget) =
+  $send_callback(frame', n_mode?, argumentTarget, slotValue)
+  -- if (frame', slotValue) = $read_operand(frame, operand)
+def $send_ready(frame, eps, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
+
+def $send_callback(frame, n_mode, argumentTarget, slotValue) = CONTINUE $set_argument(frame, argumentTarget, slotValue)
+  -- if n_mode =/= 1
+def $send_callback(frame, 1, argumentTarget, slotValue) =
+  CONTINUE $set_argument($report(frame', WARNING, $pending_display_name(frame) ++ [40, 41, 58, 32] ++ $argument_label(frame, argumentTarget)
+    ++ [32, 109, 117, 115, 116, 32, 98, 101, 32, 112, 97, 115, 115, 101, 100, 32, 98, 121, 32, 114,
+        101, 102, 101, 114, 101, 110, 99, 101, 44, 32, 118, 97, 108, 117, 101, 32, 103, 105, 118, 101,
+        110]), argumentTarget, slotValue_ref)
+  -- if (frame', slotValue_ref) = $new_reference(frame, slotValue)
+def $send_callback(frame, eps, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
+
+def $call_send(frame, opcode, operand, operand_target) =
+  $send_ready(frame, $send_action(frame, opcode, $argument_target_mode(frame, argumentTarget)), operand, argumentTarget)
+  -- if ARG_TARGET argumentTarget = $resolve_argument(frame, operand_target)
+def $call_send(frame, _, _, operand_target) = $raise(frame, bytes)
+  -- if ARG_ERROR bytes = $resolve_argument(frame, operand_target)
+def $call_send(frame, _, _, operand_target) = FINISH (UNSUPPORTED frame.STDOUT eps)
+  -- if ARG_UNSUPPORTED = $resolve_argument(frame, operand_target)
+
+dec $invalid_ref_return(frame, operand, nat) : bool
+def $invalid_ref_return(frame, VAR n_var, n) = n = 2 \/ $non_reference_return(frame, VAR n_var, n)
+def $invalid_ref_return(_, operand, _) = true -- if $temporary_expression(operand)
+def $invalid_ref_return(_, CV _, _) = false
+
+dec $return_notice(frame, operand, nat) : frame
+def $return_notice(frame, operand, n) = $report(frame, NOTICE, [79, 110, 108, 121, 32, 118, 97, 114, 105, 97, 98, 108, 101, 32, 114, 101, 102, 101, 114, 101,
+      110, 99, 101, 115, 32, 115, 104, 111, 117, 108, 100, 32, 98, 101, 32, 114, 101, 116, 117, 114,
+      110, 101, 100, 32, 98, 121, 32, 114, 101, 102, 101, 114, 101, 110, 99, 101])
+  -- if $invalid_ref_return(frame, operand, n)
+def $return_notice(frame, _, _) = frame -- otherwise
+
+;; Literal and TMP results have no location. CVs, indirect VARs and a VAR
+;; returned by another call can pass an existing cell through to the caller.
+dec $returned_reference(frame, operand) : (frame, slotValue)
+def $returned_reference(frame, operand) = $new_reference(frame, $read(frame, operand))
+  -- if $temporary_expression(operand)
+def $returned_reference(frame, operand) = $as_reference(frame, operand)
+  -- if ~$temporary_expression(operand)
+
+dec $call_result(frame, operand, slotValue) : slotValue
+def $call_result(frame, TMP _, slotValue) = $deref(frame, slotValue)
+def $call_result(_, _, slotValue) = slotValue -- otherwise
+
+def $return_by_ref(frame, operand, n) = $return_result($return_notice(frame, operand, n), NULL)
+  -- if callerFrame :: _ = frame.CALLERS
+  -- if callerFrame.DEST = UNUSED
+def $return_by_ref(frame, operand, n) = $return_result(frame', $call_result(frame', callerFrame.DEST, slotValue))
+  -- if callerFrame :: _ = frame.CALLERS
+  -- if callerFrame.DEST =/= UNUSED
+  -- if (frame', slotValue) = $returned_reference($return_notice(frame, operand, n), operand)

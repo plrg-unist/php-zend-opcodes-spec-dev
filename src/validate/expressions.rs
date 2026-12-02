@@ -78,7 +78,7 @@ impl Check<'_> {
                 }
                 check_constant_literal(arena, v, self.literals)?;
                 self.pending.push(v);
-                Ok(if kind == "STRING" {
+                Ok(if matches!(kind, "STRING" | "REFCOUNTED_STRING") {
                     String(flags)
                 } else {
                     Expression

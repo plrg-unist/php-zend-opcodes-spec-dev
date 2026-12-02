@@ -33,7 +33,7 @@ Use `--input constants.NAME=JSON` to add or override a PHP constant. For example
 | --- | --- |
 | `null`, `true`, `false` | Null or Boolean |
 | `9223372036854775807`, `1.0` | Signed 64-bit integer or binary64 float. A decimal point or exponent denotes a float. |
-| `"text"`, `{"bytes":[0,255]}` | UTF-8 bytes or explicit octets |
+| `"text"`, `{"bytes":[0,255]}` | Interned startup string, supplied as UTF-8 text or explicit octets. A deferred parameter default can retain this value across calls. [PHP fixture](../tests/project/call_startup_string_default.php) |
 | `{"float_bits":"8000000000000000"}` | Exact binary64 encoding as 16 hexadecimal digits, here negative zero |
 | `{"stream":42}` | Stream resource with this positive PHP handle. [Stream handles as input](#stream-handles-as-input) |
 

@@ -53,6 +53,7 @@ pub(super) fn function_table(
 pub(super) struct Parameters {
     fixed: usize,
     variadic: bool,
+    pub(super) returns: bool,
 }
 
 fn type_flags(arena: &Arena, ty: Value) -> Result<(usize, bool)> {
@@ -77,7 +78,11 @@ pub(super) fn parameters(arena: &Arena, decl: Value, locals: &[Value]) -> Result
         if typed_args || returns || variadic {
             return Err(Error::new("missing argument information"));
         }
-        return Ok(Parameters { fixed: 0, variadic });
+        return Ok(Parameters {
+            fixed: 0,
+            variadic,
+            returns,
+        });
     };
     let [declared, required, result, args] = fields(arena, signature, "ARGS")?;
     let fixed = index(arena, declared)?;
@@ -116,7 +121,11 @@ pub(super) fn parameters(arena: &Arena, decl: Value, locals: &[Value]) -> Result
     if has_type != typed_args {
         return Err(Error::new("type hints disagree with function flags"));
     }
-    Ok(Parameters { fixed, variadic })
+    Ok(Parameters {
+        fixed,
+        variadic,
+        returns,
+    })
 }
 
 impl Parameters {
@@ -147,7 +156,7 @@ impl Parameters {
 fn name_literal(arena: &Arena, pool: &[Value], index: usize) -> Result<Option<Vec<u8>>> {
     if let Some(&entry) = pool.get(index)
         && let ("LITERAL", &[value]) = case_fields(arena, entry)?
-        && let ("STRING", &[name]) = case_fields(arena, value)?
+        && let ("STRING" | "REFCOUNTED_STRING", &[name]) = case_fields(arena, value)?
     {
         return Ok(Some(bytes(arena, name)?));
     }
@@ -498,10 +507,12 @@ fn mutable_argument(arena: &Arena, pool: &[Value], op: &Instruction<'_>) -> Resu
             ("SHARED_ARRAY", &[_, array]) => array,
             _ => value,
         };
-        if let ("ARRAY", &[_, _, _, _, flag]) = case_fields(arena, array)?
-            && !get::bool(arena, &flag)?
-        {
-            return Ok(1 << (pos - 1));
+        match case_fields(arena, array)? {
+            ("ARRAY", &[_, _, _, _, flag]) if !get::bool(arena, &flag)? => {
+                return Ok(1 << (pos - 1));
+            }
+            ("REFCOUNTED_STRING", _) => return Ok(1 << (pos - 1)),
+            _ => {}
         }
     }
     Ok(0)
@@ -646,7 +657,7 @@ pub(super) fn check(
                 mutable_by_call[init] |= mutable_argument(arena, pool, op)?;
             }
             if mutable_by_call[init] & mask(op) != 0 {
-                return Err(Error::new("a constant-bound array must be immutable"));
+                return Err(Error::new("a constant-bound literal cannot be refcounted"));
             }
         }
     }

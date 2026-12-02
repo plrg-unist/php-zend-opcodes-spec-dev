@@ -38,6 +38,9 @@ rule StringStep/rope-append:
   -- if STRING bytes_prefix = frame.SLOTS[n_base].VALUE
   -- StringOperand: frame; operand ~> frame'; bytes
 
+dec $strlen_name() : bytes
+def $strlen_name() = [115, 116, 114, 108, 101, 110]
+
 def $apply_length(frame, operand, slotValue, LENGTH n, _) = CONTINUE $write($string_frame(frame, slotValue), operand, INT n)
 ;; strlen(): Passing null to parameter #1 ($string) of type string is deprecated
 def $apply_length(frame, operand, _, NULL_LENGTH, _) = CONTINUE $write(frame', operand, INT 0)
@@ -58,18 +61,13 @@ def $strlen_type_error(bytes_type) =
       ++ bytes_type ++ [ 32, 103, 105, 118, 101, 110 ]
 def $apply_length(frame, _, _, LENGTH_ERROR bytes_type, false) = $raise(frame, $strlen_type_error(bytes_type))
 def $apply_length(frame, _, slotValue, LENGTH_ERROR bytes_type, true) =
-  $raise_strlen(frame, $strlen_type_error(bytes_type), [slotValue])
+  $raise_builtin(frame, $strlen_name(), [slotValue], $strlen_type_error(bytes_type))
 
 def $call_strlen(frame, operand, [slotValue]) =
   $apply_length(frame, operand, slotValue, $strlen(slotValue, frame.STRICT), true)
   -- if $known_value(slotValue)
-def $call_strlen(frame, _, slotValue*) = $raise_strlen(frame, bytes_msg, slotValue*)
+def $call_strlen(frame, _, slotValue*) =
+  $raise_builtin(frame, $strlen_name(), slotValue*, $builtin_count_error($strlen_name(), 1, |slotValue*|))
   -- if |slotValue*| =/= 1
-  ;; ArgumentCountError: strlen() expects exactly 1 argument, <n> given
-  -- if bytes_msg = [ 65, 114, 103, 117, 109, 101, 110, 116, 67, 111, 117, 110, 116, 69, 114, 114, 111,
-      114, 58, 32, 115, 116, 114, 108, 101, 110, 40, 41, 32, 101, 120, 112, 101, 99, 116,
-      115, 32, 101, 120, 97, 99, 116, 108, 121, 32, 49, 32, 97, 114, 103, 117, 109, 101,
-      110, 116, 44, 32 ]
-      ++ $digits(|slotValue*|) ++ [ 32, 103, 105, 118, 101, 110 ]
 def $call_strlen(frame, _, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
   -- otherwise

@@ -1,0 +1,38 @@
+;; Each initialized static owns a reference across calls. The compiled CV names
+;; its entry in the body's initial static table.
+dec $static_cell(staticLocal*, bytes, nat) : nat?
+def $static_cell(eps, _, _) = eps
+def $static_cell((STATIC_LOCAL bytes n n_cell) :: _, bytes, n) = n_cell
+def $static_cell((STATIC_LOCAL bytes_body n_slot _) :: staticLocal*, bytes, n) = $static_cell(staticLocal*, bytes, n)
+  -- if bytes_body =/= bytes \/ n_slot =/= n
+
+dec $static_template(frame) : zval
+def $static_template(frame) = zval
+  -- if frame.BODYKEY = eps
+  -- if zval = frame.MAINSTATICS
+def $static_template(frame) = zval
+  -- if frame.BODYKEY =/= eps
+  -- if BODY _ (FRAME _ _ _ zval) _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
+
+dec $static_initial(frame, nat, operand) : (frame, slotValue)
+def $static_initial(frame, n, UNUSED) = (frame, $runtime_value(zval*[n_pos], STATIC_LITERAL frame.BODYKEY n, eps))
+  -- if ARRAY (ENTRY arraykey zval)* _ _ _ _ = $static_template(frame)
+  -- if b* = (arraykey =/= KEY frame.NAMES[n])*
+  -- if n_pos = $prefix_end(b*, 0, |b*|)
+def $static_initial(frame, _, operand) = $read_operand(frame, operand)
+  -- if operand =/= UNUSED
+
+def $bind_static(frame, n, operand) = CONTINUE $bind(frame'', CV n, REFERENCE n_cell)
+  -- if $static_cell(frame.STATICLOCALS, frame.BODYKEY, n) = eps
+  -- if (frame', slotValue) = $static_initial(frame, n, operand)
+  -- if (frame_new, REFERENCE n_cell) = $new_reference(frame', slotValue)
+  -- if frame'' = frame_new[.STATICLOCALS = (STATIC_LOCAL frame.BODYKEY n n_cell) :: frame.STATICLOCALS]
+;; A recursive call may already have initialized the static while this call
+;; evaluated its initializer. The first installed reference wins.
+def $bind_static(frame, n, _) = CONTINUE $bind(frame, CV n, REFERENCE n_cell)
+  -- if n_cell = $static_cell(frame.STATICLOCALS, frame.BODYKEY, n)
+
+def $bind_init_static(frame, n, _) = CONTINUE frame
+  -- if $static_cell(frame.STATICLOCALS, frame.BODYKEY, n) = eps
+def $bind_init_static(frame, n, n_target) = CONTINUE $bind(frame[.PC = n_target], CV n, REFERENCE n_cell)
+  -- if n_cell = $static_cell(frame.STATICLOCALS, frame.BODYKEY, n)

@@ -6,8 +6,10 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from functools import cache
 from itertools import zip_longest
 from pathlib import Path
+from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +25,113 @@ PROFILES = {
         "opcache.jit=disable",
     ),
 }
+
+Observation = bytes | int
+Observations = dict[str, dict[str, Observation]]
+
+
+def octets(value: object) -> bytes:
+    if not isinstance(value, list) or any(type(byte) is not int for byte in value):
+        raise ValueError(f"expected an array of octets, got {value!r}")
+    return bytes(value)
+
+
+def observation(name: str, value: object) -> Observation:
+    if name == "exit_status":
+        if type(value) is not int or not 0 <= value <= 255:
+            raise ValueError(f"invalid exit_status {value!r}")
+        return value
+    return octets(value)
+
+
+def expected_observation(name: str, value: object) -> Observation:
+    return value.encode() if name != "exit_status" and isinstance(value, str) else observation(name, value)
+
+
+@dataclass
+class Divergence:
+    profile: str | None
+    fields: Observations
+
+    def for_profile(self, profile: str) -> Observations:
+        return self.fields if self.profile is None or self.profile == profile else {}
+
+    def has_source(self) -> bool:
+        return any("source" in values for values in self.fields.values())
+
+
+def case_divergence(row: dict) -> Divergence:
+    if "divergence" not in row:
+        return Divergence(None, {})
+    if row.get("expect", "php") != "php" or row.get("compare_zend", True) is not True:
+        raise ValueError("divergence requires a native Zend comparison")
+    value = row["divergence"]
+    if not isinstance(value, dict) or value.keys() - {"rationale", "profile", "stdout", "stderr", "exit_status"}:
+        raise ValueError(f"invalid divergence fields in {value!r}")
+    rationale = value.get("rationale")
+    if not isinstance(rationale, str) or not Path(rationale).is_relative_to("design-docs"):
+        raise ValueError("divergence requires a rationale path under design-docs/")
+    document = (ROOT / rationale).resolve()
+    if not document.is_relative_to(ROOT / "design-docs") or document.suffix != ".md" or not document.is_file():
+        raise ValueError(f"invalid divergence rationale {rationale!r}")
+    profile = value.get("profile")
+    if "profile" in value and (not isinstance(profile, str) or profile not in PROFILES):
+        raise ValueError(f"unknown divergence profile {profile!r}")
+    fields: Observations = {}
+    for name, values in value.items():
+        if name in ("rationale", "profile"):
+            continue
+        if not isinstance(values, dict) or values.keys() not in ({"zend", "spec"}, {"source", "zend", "spec"}):
+            raise ValueError(f"divergence {name} requires exact zend and spec values with an optional source value")
+        fields[name] = {executor: expected_observation(name, result) for executor, result in values.items()}
+        if len(set(fields[name].values())) == 1:
+            raise ValueError(f"divergence {name} must differ between executors")
+        if "source" in values and fields[name]["source"] == fields[name]["zend"]:
+            raise ValueError(f"divergence {name} specifies equal source and reloaded Zend values")
+    if not fields:
+        raise ValueError("divergence requires at least one differing field")
+    result = Divergence(profile, fields)
+    if result.has_source() and Path(row["fixture"]).suffix == ".zop":
+        raise ValueError("a source/reload divergence requires a PHP source fixture")
+    return result
+
+
+def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = {}
+    for name, value in pairs:
+        if name in fields:
+            raise ValueError(f"duplicate JSON field {name!r}")
+        fields[name] = value
+    return fields
+
+
+def semantics_rows() -> list[dict]:
+    rows = json.loads((TESTS / "semantics.json").read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(rows, list):
+        raise ValueError("expected a semantics manifest array")
+    return rows
+
+
+@cache
+def source_divergences() -> dict[Path, dict[str, Observations]]:
+    # Native codec round trips use empty stdin and the engine's startup constants.
+    fixtures = {}
+    for row in semantics_rows():
+        if ("divergence" not in row or "stdin" in row or "inputs_file" in row
+                or row.get("inputs", {}).get("constants")):
+            continue
+        divergence = case_divergence(row)
+        if divergence.has_source():
+            fixture = TESTS / row["fixture"]
+            profiles = fixtures.setdefault(fixture, {})
+            for profile in [divergence.profile] if divergence.profile is not None else PROFILES:
+                registered = profiles.setdefault(profile, {})
+                for name, values in divergence.fields.items():
+                    if "source" in values:
+                        pair = {"source": values["source"], "zend": values["zend"]}
+                        if registered.setdefault(name, pair) != pair:
+                            raise ValueError(f"conflicting {name} for {fixture} [{profile}]")
+    return fixtures
 
 
 def corpus() -> tuple[Path, list[Path]]:
@@ -65,6 +174,9 @@ class Execution:
     stderr: bytes
     status: int
     listing: bytes
+
+    def observations(self) -> dict[str, Observation]:
+        return {"stdout": self.stdout, "stderr": self.stderr, "exit_status": self.status}
 
 
 def run_php(
@@ -128,13 +240,15 @@ def compare(label: str, expected: bytes, actual: bytes) -> None:
                 raise ValueError(f"{label} line {line}: expected {str(left)[:250]}, got {str(right)[:250]}")
 
 
-def check_expected(fixture: Path, result: Execution, expected: bytes | None) -> None:
+def check_expected(fixture: Path, result: Execution, expected: bytes | None, replay: Observations | None = None) -> None:
     stdout = fixture.with_name(f"{fixture.name}.out")
     if stdout.is_file():
-        compare("stdout", stdout.read_bytes(), result.stdout)
-        compare("stderr", b"", result.stderr)
-        if result.status != 0:
-            raise ValueError(f"expected exit status 0, got {result.status}")
+        exact = {"stdout": stdout.read_bytes(), "stderr": b"", "exit_status": 0}
+        for name, values in (replay or {}).items():
+            if "source" in values:
+                exact[name] = values["zend"]
+        for name, actual in result.observations().items():
+            check_observation(name, exact[name], actual)
     if expected is not None:
         if result.stdout and result.stderr:
             raise ValueError("mixed stdout and stderr in PHPT EXPECT requires the upstream PHPT runner")
@@ -144,12 +258,28 @@ def check_expected(fixture: Path, result: Execution, expected: bytes | None) -> 
                 observed.replace(b"\r\n", b"\n").strip(whitespace))
 
 
-def compare_execution(reference: Execution, candidate: Execution) -> None:
+def check_observation(label: str, expected: Observation, actual: Observation) -> None:
+    if isinstance(expected, bytes) and isinstance(actual, bytes):
+        compare(label, expected, actual)
+    elif actual != expected:
+        raise ValueError(f"{label}: expected {expected!r}, got {actual!r}")
+
+
+def compare_execution(reference: Execution, candidate: Execution, differences: Observations | None = None) -> None:
     compare("opcode listing", reference.listing, candidate.listing)
-    compare("stdout", reference.stdout, candidate.stdout)
-    compare("stderr", reference.stderr, candidate.stderr)
-    if reference.status != candidate.status:
-        raise ValueError(f"exit status: expected {reference.status}, got {candidate.status}")
+    reloaded = candidate.observations()
+    for name, source in reference.observations().items():
+        values = (differences or {}).get(name, {})
+        if "source" in values:
+            check_observation(f"Zend source {name}", values["source"], source)
+            check_observation(f"Zend reload {name}", values["zend"], reloaded[name])
+        else:
+            check_observation(name, source, reloaded[name])
+
+
+def compare_source_execution(fixture: Path, profile: str, source: Execution, reloaded: Execution) -> None:
+    differences = source_divergences().get(fixture, {}).get(profile)
+    compare_execution(source, reloaded, differences)
 
 
 def prepare(php: Path, profile: str, fixture: Path, directory: Path) -> None:
@@ -162,6 +292,9 @@ def prepare(php: Path, profile: str, fixture: Path, directory: Path) -> None:
         reference = execute(php, profile, fixture, directory, source)
         check_expected(fixture, reference, expected)
         source = reference.listing
+        if fixture in source_divergences():
+            reloaded = execute(php, profile, fixture, directory, source, load=True)
+            compare_source_execution(fixture, profile, reference, reloaded)
     (directory / "original.listing").write_bytes(source)
 
 
@@ -174,7 +307,7 @@ def verify(php: Path, profile: str, fixture: Path, directory: Path) -> None:
         if rejection is None or printed_path.exists():
             raise ValueError("unexpected Rust parse rejection")
         return
-    check_expected(fixture, reference, None)
+    check_expected(fixture, reference, None, source_divergences().get(fixture, {}).get(profile))
     printed = printed_path.read_bytes()
     candidate = execute(php, profile, fixture, directory, printed, load=True, rejection=rejection)
     if rejection is None:

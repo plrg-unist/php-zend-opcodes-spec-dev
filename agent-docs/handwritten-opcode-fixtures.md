@@ -2,11 +2,10 @@
 
 ## Current fixtures
 
-There are 46 `.zop` fixtures. All 37 in the [structural rejection table](#structural-rejection-fixtures) are retained under reason 2. The other nine are listed below. The [four agreed retention reasons](differential-testing.md#retention-reasons) apply to the tested pattern.
+There are 45 `.zop` fixtures. All 37 in the [structural rejection table](#structural-rejection-fixtures) are retained under reason 2. The other eight are listed below. The [four agreed retention reasons](differential-testing.md#retention-reasons) apply to the tested pattern.
 
 | Fixture | Retention reason | Decision or next step |
 | --- | --- | --- |
-| [reference_ops_temporaries.zop](../tests/project/reference_ops_temporaries.zop) | 1 · Future spec support | Replace in 4B when a function can return a reference with one remaining owner. |
 | [constant_reserved_names.zop](../tests/project/constant_reserved_names.zop) | 1 · Future spec support | Replace in 4D when the ordinary profile can execute `define()`. |
 | [review_constant_binary_names.zop](../tests/project/review_constant_binary_names.zop) | 1 · Future spec support | Replace in 4D using `define()` to register a name containing a NUL byte. |
 | [deferred_literal_identity.zop](../tests/project/deferred_literal_identity.zop) | 1 · Future spec support | Replace when traits (milestone 7) and closure rebinding are available. Rebinding has no assigned milestone. |
@@ -134,7 +133,7 @@ The **exclusive steps** column counts structured spec instructions exercised by 
 | `reference_construct_tmp_key.zop` | Both | A raw reference from `MAKE_REF` V is copied into T and passed as the `INIT_ARRAY` key. | [zend_compile.c L2653](../../php-src/Zend/zend_compile.c#L2653) · [zend_inference.c L2709](../../php-src/Zend/Optimizer/zend_inference.c#L2709) · [dfa_pass.c L1331](../../php-src/Zend/Optimizer/dfa_pass.c#L1331) | 1 |
 | `reference_ops_last_owner.zop` | Operation | Four ASSIGN_REFs mark a writable array element as a function-returned reference. The list or dimension fetch actually supplied the reference. | [zend_compile.c L3684](../../php-src/Zend/zend_compile.c#L3684) · [optimize_func_calls.c L88](../../php-src/Zend/Optimizer/optimize_func_calls.c#L88) | 0 |
 | `reference_ops_plain_destination.zop` | Operation | The result of a plain `ASSIGN` is a V operand, used as a writable destination for `ASSIGN_REF`. | [zend_compile.c L3566](../../php-src/Zend/zend_compile.c#L3566) | 1 |
-| [reference_ops_temporaries.zop](../tests/project/reference_ops_temporaries.zop) | Both | SEPARATE consumes references made directly from CVs. A writable list fetch is treated as a plain T and a plain assignment result as a writable V. | [zend_compile.c L3098](../../php-src/Zend/zend_compile.c#L3098) | 11 |
+| `reference_ops_temporaries.zop` · [PHP replacement](../tests/project/reference_ops_temporaries.php) | Both | SEPARATE consumes references made directly from CVs. A writable list fetch is treated as a plain T and a plain assignment result as a writable V. | [zend_compile.c L3098](../../php-src/Zend/zend_compile.c#L3098) | 11 |
 | `reference_ops_tmp_move.zop` | Operation | `MAKE_REF` CV writes directly to a T operand for by-value consumption in an array or `QM_ASSIGN`. | [zend_compile.c L3451](../../php-src/Zend/zend_compile.c#L3451) · [zend_inference.c L4007](../../php-src/Zend/Optimizer/zend_inference.c#L4007) · [dfa_pass.c L1331](../../php-src/Zend/Optimizer/dfa_pass.c#L1331) | 0 |
 | `refs_temporary_array_values.zop` | Both | Array tests and writes consume a T constructed by copying a raw reference from V. Ordinary reads of referenced elements are distinct from this setup. | [zend_compile.c L2653](../../php-src/Zend/zend_compile.c#L2653) · [zend_inference.c L2709](../../php-src/Zend/Optimizer/zend_inference.c#L2709) · [dfa_pass.c L1331](../../php-src/Zend/Optimizer/dfa_pass.c#L1331) | 0 |
 | `refs_temporary_branches.zop` | Operation | `POST_INC` writes into the same CV as its operand, and `TYPE_CHECK` tests the internal reference tag. Raw reference copies to T also feed branches. | [zend_compile.c L11183](../../php-src/Zend/zend_compile.c#L11183) · [dfa_pass.c L348](../../php-src/Zend/Optimizer/dfa_pass.c#L348) · [zend_types.h L655](../../php-src/Zend/zend_types.h#L655) · [block_pass.c L465](../../php-src/Zend/Optimizer/block_pass.c#L465) | 0 |

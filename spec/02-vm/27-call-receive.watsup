@@ -1,0 +1,285 @@
+dec $hint_bit(nat, nat) : bool
+def $hint_bit(n_mask, n_bit) = $((n_mask / n_bit) \ 2 = 1)
+
+;; Failed weak conversions leave the argument available to the next type in the union.
+dec $argument_number(slotValue) : zval?
+def $argument_number(STRING bytes) = $complete_number($numeric_string(bytes))
+def $argument_number(slotValue) = $plain_number(slotValue)
+  -- if $scalar_type_bit(slotValue) <- [4, 8, 16, 32]
+def $argument_number(_) = eps -- otherwise
+
+def $call_weak_integer(slotValue) = NUM_VALUE (INT i)
+  -- if INT i = $argument_number(slotValue)
+def $call_weak_integer(slotValue) = $integer_operand(slotValue, NUM_UNSUPPORTED)
+  -- if FLOAT n = $argument_number(slotValue)
+  -- if $(n < 0x43E0_0000_0000_0000) \/ ($(0x8000_0000_0000_0000 <= n) /\ $(n <= 0xC3E0_0000_0000_0000))
+def $call_weak_integer(_) = eps -- otherwise
+
+;; Named classes and intersections can be ruled out for every currently represented non-object.
+;; The type spellings below follow zend_type_to_string_resolved, including order and nullable syntax.
+dec $join_types(bytes*, nat) : bytes
+def $join_types(eps, _) = eps
+def $join_types([bytes], _) = bytes
+def $join_types(bytes :: bytes_rest*, n_sep) = bytes ++ [n_sep] ++ $join_types(bytes_rest*, n_sep)
+  -- if bytes_rest* =/= eps
+
+dec $named_type_part(ztype, bool) : bytes
+def $named_type_part(NAMED _ bytes, _) = bytes
+def $named_type_part(INTERSECTION _ ztype*, true) = [40] ++ $join_types(($named_type_part(ztype, false))*, 38) ++ [41]
+
+dec $named_type_parts(ztype) : bytes*
+def $named_type_parts(MASK _) = eps
+def $named_type_parts(NAMED _ bytes) = [bytes]
+def $named_type_parts(UNION _ ztype*) = ($named_type_part(ztype, true))*
+def $named_type_parts(INTERSECTION _ ztype*) = [$join_types(($named_type_part(ztype, false))*, 38)]
+
+syntax hintPart = HINT_PART nat bytes
+dec $mask_type_parts(nat, hintPart*) : bytes*
+def $mask_type_parts(_, eps) = eps
+def $mask_type_parts(n, (HINT_PART n_bit bytes) :: hintPart*) = bytes :: $mask_type_parts(n, hintPart*)
+  -- if $hint_bit(n, n_bit)
+def $mask_type_parts(n, (HINT_PART n_bit _) :: hintPart*) = $mask_type_parts(n, hintPart*)
+  -- if ~$hint_bit(n, n_bit)
+
+dec $bool_type_parts(nat) : bytes*
+def $bool_type_parts(3) = [[98, 111, 111, 108]]
+def $bool_type_parts(2) = [[116, 114, 117, 101]]
+def $bool_type_parts(1) = [[102, 97, 108, 115, 101]]
+def $bool_type_parts(0) = eps
+
+dec $nullable_type(bytes*, bool) : bytes
+def $nullable_type([bytes], true) = [63] ++ bytes -- if ~(38 <- bytes)
+def $nullable_type(bytes*, true) = $join_types(bytes* ++ [[110, 117, 108, 108]], 124)
+  -- if |bytes*| =/= 1 \/ (38 <- $join_types(bytes*, 124))
+def $nullable_type(bytes*, false) = $join_types(bytes*, 124)
+
+dec $call_type_name(ztype) : bytes
+def $call_type_name(MASK n) = [109, 105, 120, 101, 100] -- if $(n \ 0x4_0000 = 1022)
+def $call_type_name(ztype) = $nullable_type(bytes_parts*, $hint_bit(n, 2))
+  -- if n = $call_mask(ztype)
+  -- if $(n \ 0x4_0000) =/= 1022
+  -- if bytes_parts* = $named_type_parts(ztype) ++ $mask_type_parts(n,
+    [HINT_PART 4096 ([99, 97, 108, 108, 97, 98, 108, 101]), HINT_PART 256 ([111, 98, 106, 101, 99, 116]), HINT_PART 128 ([97, 114, 114, 97, 121]),
+     HINT_PART 64 ([115, 116, 114, 105, 110, 103]), HINT_PART 16 ([105, 110, 116]), HINT_PART 32 ([102, 108, 111, 97, 116])]) ++ $bool_type_parts($((n / 4) \ 4))
+
+dec $callable_string(bytes) : bytes
+def $callable_string(92 :: bytes) = bytes
+def $callable_string(bytes) = bytes -- otherwise
+
+;; Dynamic function-table lookup and class-method lookup enter with their respective milestones.
+dec $callable_string_value(frame, slotValue) : bool
+def $callable_string_value(frame, slotValue) = 64 <- ($scalar_type_bit(slotValue_type))*
+  -- if slotValue_type* = $host_type_values($deref(frame, slotValue))
+
+;; An untouched numeric environment key might hold a string. Deletion makes it absent.
+;; The count records which of the two candidate keys contribute to the table's known size.
+dec $callable_server_slot(frame, slotValue?) : (bool, nat)
+def $callable_server_slot(_, eps) = (true, 0)
+def $callable_server_slot(_, UNDEF) = (false, 0)
+def $callable_server_slot(frame, slotValue) = ($callable_string_value(frame, slotValue), 1)
+  -- if slotValue =/= UNDEF
+
+dec $hint_callable(frame, slotValue) : bool?
+dec $callable_name_known(frame, bytes) : bool
+def $callable_name_known(frame, bytes) = $call_body(frame.FUNCTIONS, bytes_key) =/= eps \/ bytes_key = $strlen_name() \/ $inspection_builtin(bytes_key)
+  -- if n_char* = $callable_string(bytes)
+  -- if bytes_key = ($const_lower(n_char))*
+def $hint_callable(frame, STRING bytes) = true -- if $callable_name_known(frame, bytes)
+def $hint_callable(frame, STRING bytes) = eps -- if ~$callable_name_known(frame, bytes)
+def $hint_callable(frame, ARRAY_VALUE _ runtimeEntry* _ _) = eps
+  -- if |runtimeEntry*| = 2
+  -- if slotValue_class = $array_find(runtimeEntry*, INDEX 0)
+  -- if slotValue_method = $array_find(runtimeEntry*, INDEX 1)
+  -- if $callable_string_value(frame, slotValue_class) /\ $callable_string_value(frame, slotValue_method)
+def $hint_callable(frame, slotValue) = eps
+  -- if $server_array(slotValue)
+  -- if runtimeEntry* = $server_changes(slotValue)
+  -- if (true, n_class) = $callable_server_slot(frame, $array_find(runtimeEntry*, INDEX 0))
+  -- if (true, n_method) = $callable_server_slot(frame, $array_find(runtimeEntry*, INDEX 1))
+  -- if $server_min_size(slotValue) = $(n_class + n_method)
+def $hint_callable(_, _) = false -- otherwise
+
+;; Weak mode tries int, float, string, then bool. Strict mode permits only int to float.
+dec $coercible_number(nat, slotValue) : numericResult?
+def $coercible_number(1, slotValue) = $call_weak_integer(slotValue)
+def $coercible_number(2, slotValue) = NUM_VALUE (FLOAT $number_bits(zval))
+  -- if zval = $argument_number(slotValue)
+;; The numeric union preserves the kind selected by the numeric-string parser.
+def $coercible_number(3, slotValue) = NUM_VALUE zval
+  -- if zval = $argument_number(slotValue)
+def $coercible_number(_, _) = eps -- otherwise
+
+dec $weak_hint(frame, nat, slotValue, numericResult?) : (frame, numericResult?)
+def $weak_hint(frame, _, _, numericResult) = (frame', numericResult')
+  -- if (frame', numericResult') = $dimension_diagnostics(frame, numericResult)
+def $weak_hint(frame, n, slotValue, eps) = ($string_frame(frame, slotValue), NUM_VALUE (STRING $scalar_bytes(slotValue)))
+  -- if $hint_bit(n, 64)
+  -- if $scalar_type_bit(slotValue) <- [4, 8, 16, 32]
+def $weak_hint(frame, n, slotValue, eps) = ($truth_frame(frame, slotValue), NUM_VALUE $zend_bool($truth(slotValue)))
+  -- if ~$hint_bit(n, 64) /\ $((n / 4) \ 4 = 3)
+  -- if $scalar_type_bit(slotValue) <- [16, 32, 64]
+def $weak_hint(frame, _, _, _) = (frame, eps) -- otherwise
+
+dec $coerce_argument(frame, nat, bool, slotValue) : (frame, numericResult?)
+def $coerce_argument(frame, n, true, INT i) = (frame, NUM_VALUE (FLOAT $f64_from_int(i)))
+  -- if $hint_bit(n, 32)
+def $coerce_argument(frame, n, false, slotValue) = $weak_hint(frame, n, slotValue, $coercible_number($((n / 16) \ 4), slotValue))
+def $coerce_argument(frame, _, _, _) = (frame, eps) -- otherwise
+
+dec $untyped_hint(ztype) : bool
+def $untyped_hint(MASK n) = $(n \ 0x4_0000) <- [0, 1022]
+def $untyped_hint(_) = false -- otherwise
+
+dec $exact_hint(ztype, slotValue) : bool
+def $exact_hint(ztype, _) = true -- if $untyped_hint(ztype)
+def $exact_hint(ztype, slotValue) = ~(false <- ($type_check(slotValue_type, n_mask))*)
+  -- if ~$untyped_hint(ztype)
+  -- if n_mask = $call_mask(ztype)
+  -- if slotValue_type* = $host_type_values(slotValue)
+
+dec $callable_match(frame, nat, slotValue) : bool?
+def $callable_match(frame, n, slotValue) = $hint_callable(frame, slotValue) -- if $hint_bit(n, 4096)
+def $callable_match(_, n, _) = false -- if ~$hint_bit(n, 4096)
+
+dec $slow_hint(frame, nat, bool, slotValue, bool?) : (frame, numericResult?)
+def $slow_hint(frame, _, _, slotValue, true) = (frame, NUM_VALUE slotValue)
+def $slow_hint(frame, n, b_strict, slotValue, false) = $coerce_argument(frame, n, b_strict, slotValue)
+  -- if $known_value(slotValue)
+;; A clock's concrete value is unknown, but a type which admits no conversion can reject it.
+def $slow_hint(frame, n, b_strict, HOST_OFFSET hostSource, false) = (frame, eps)
+  -- if [slotValue_type] = $host_type_values(HOST_OFFSET hostSource)
+  -- if (_, eps) = $coerce_argument(frame, n, b_strict, slotValue_type)
+def $slow_hint(frame, _, _, _, _) = (frame, NUM_UNSUPPORTED) -- otherwise
+
+dec $call_typed(frame, ztype, bool, slotValue) : (frame, numericResult?)
+def $call_typed(frame, ztype, _, slotValue) = (frame, NUM_VALUE slotValue)
+  -- if $exact_hint(ztype, slotValue)
+def $call_typed(frame, ztype, b_strict, slotValue) = $slow_hint(frame, n, b_strict, slotValue, $callable_match(frame, n, slotValue))
+  -- if ~$exact_hint(ztype, slotValue)
+  -- if n = $call_mask(ztype)
+
+;; Variadics report their actual positional number. Zend prints the parameter name only for fixed arguments.
+dec $type_parameter_label(bytes, nat, nat) : bytes
+def $type_parameter_label(bytes, n, n_declared) = [32, 40, 36] ++ bytes ++ [41] -- if $(n <= n_declared)
+def $type_parameter_label(_, n, n_declared) = eps -- if $(n > n_declared)
+
+dec $hint_value_name(slotValue) : bytes
+def $hint_value_name(slotValue) = $value_name(slotValue_type)
+  -- if [slotValue_type] = $host_type_values(slotValue)
+
+dec $argument_type_result(frame, numericResult?, nat, bytes, ztype, slotValue, nat) : (frame, numericResult)
+def $argument_type_result(frame, numericResult, _, _, _, _, _) = (frame, numericResult)
+def $argument_type_result(frame, eps, n, bytes_label, ztype, slotValue, n_line) = (frame, NUM_ERROR bytes_error)
+  ;; Uncaught argument TypeErrors include the call site and append "and defined" when displayed.
+  -- if bytes_error = [84, 121, 112, 101, 69, 114, 114, 111, 114, 58, 32] ++ frame.FUNCNAME ++ [40, 41, 58, 32, 65, 114, 103, 117, 109, 101, 110, 116, 32, 35] ++ $digits(n) ++ bytes_label
+     ++ [32, 109, 117, 115, 116, 32, 98, 101, 32, 111, 102, 32, 116, 121, 112, 101, 32] ++ $call_type_name(ztype) ++ [44, 32] ++ $hint_value_name(slotValue)
+     ++ [32, 103, 105, 118, 101, 110, 44, 32, 99, 97, 108, 108, 101, 100, 32, 105, 110, 32] ++ frame.FILE
+     ++ [32, 111, 110, 32, 108, 105, 110, 101, 32] ++ $digits(n_line) ++ [32, 97, 110, 100, 32, 100, 101, 102, 105, 110, 101, 100]
+
+def $call_type_arg(frame, n_formal, n_display, slotValue_arg) =
+    $argument_type_result(frame', numericResult?, n_display, $type_parameter_label(bytes_name, n_display, n_declared), ztype, slotValue, callerFrame.LINE)
+  -- if callerFrame :: _ = frame.CALLERS
+  -- if BODY (BODYDECL _ _ _ _ _ (ARGS n_declared _ _ arginfo*) _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
+  -- if n_idx = $(n_formal - 1)
+  -- if ARG bytes_name ztype _ = arginfo*[n_idx]
+  -- if slotValue = $deref(frame, slotValue_arg)
+  -- if (frame', numericResult?) = $call_typed(frame, ztype, callerFrame.STRICT, slotValue)
+
+dec $receive_result(frame, nat, numericResult) : transition
+def $receive_result(frame, n, NUM_VALUE slotValue) = CONTINUE $assign(frame, CV n, slotValue)
+def $receive_result(frame, _, NUM_ERROR bytes) = $raise(frame, bytes)
+def $receive_result(frame, _, NUM_UNSUPPORTED) = FINISH (UNSUPPORTED frame.STDOUT eps)
+
+def $call_recv(frame, n) = $missing_call_arguments(frame, frame.ARGC, n_required, n_declared)
+  -- if $(n > frame.ARGC)
+  -- if BODY (BODYDECL _ _ _ _ _ (ARGS n_declared n_required _ _) _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
+def $call_recv(frame, n) = $receive_result(frame', n_idx, numericResult)
+  -- if $(n <= frame.ARGC)
+  -- if n_idx = $(n - 1)
+  -- if (frame', numericResult) = $call_type_arg(frame, n, n, $raw_read(frame, CV n_idx))
+
+;; The deferred literal belongs to its declaring body. Named gaps and ordinary receives share its result cache.
+dec $cached_default(defaultCacheEntry*, bytes, nat) : slotValue?
+def $cached_default((CACHED_DEFAULT bytes_body n_slot slotValue)*, bytes_key, n) = slotValue*[n_pos]
+  -- if b* = (bytes_body =/= bytes_key \/ n_slot =/= n)*
+  -- if n_pos = $prefix_end(b*, 0, |b*|)
+  -- if $(n_pos < |b*|)
+def $cached_default(_, _, _) = eps -- otherwise
+
+dec $default_cacheable(slotValue) : bool
+def $default_cacheable(ARRAY_VALUE _ _ arrayIndex? _) = $immutable_storage(arrayIndex?)
+def $default_cacheable(slotValue) = $scalar_type_bit(slotValue) <- [2, 4, 8, 16, 32, 64]
+  -- if ~$is_array_value(slotValue)
+
+dec $cache_default(frame, nat, numericResult) : (frame, numericResult)
+def $cache_default(frame, n, NUM_VALUE slotValue) =
+    (frame[.DEFAULTS = frame.DEFAULTS ++ [CACHED_DEFAULT frame.BODYKEY n slotValue_value]], NUM_VALUE slotValue_value)
+  -- if $default_cacheable(slotValue)
+  -- if slotValue_value = $unmark_strings(slotValue)
+def $cache_default(frame, _, NUM_VALUE slotValue) = (frame, NUM_VALUE $unmark_strings(slotValue))
+  -- if ~$default_cacheable(slotValue)
+def $cache_default(frame, _, numericResult) = (frame, numericResult) -- otherwise
+
+dec $default_value(frame, nat, slotValue, expr?) : (frame, numericResult)
+def $default_value(frame, _, slotValue, eps) = (frame, NUM_VALUE slotValue)
+def $default_value(frame, n, _, expr) = (frame, NUM_VALUE slotValue)
+  -- if slotValue = $cached_default(frame.DEFAULTS, frame.BODYKEY, n)
+def $default_value(frame, n, _, expr) = $cache_default(frame'', n, numericResult')
+  -- if $cached_default(frame.DEFAULTS, frame.BODYKEY, n) = eps
+  -- if (frame', numericResult) = $eval_marked_expr(frame, expr, n)
+  -- if (frame'', numericResult') = $dimension_diagnostics(frame', numericResult)
+
+dec $receive_default_literal(frame, nat) : (frame, numericResult)
+def $receive_default_literal(frame, n_lit) = $default_value(frame, n_lit, slotValue, $initializer_expr(slotValue))
+  -- if slotValue = $raw_read(frame, LIT n_lit)
+
+def $call_default(frame, n) = $receive_default_literal(frame, n_lit)
+  -- if n_idx = $(n - 1)
+  -- if OPLINE RECV_INIT _ _ (LIT n_lit) _ _ _ _ _ _ _ = frame.CODE[n_idx]
+
+dec $default_type(frame, nat, numericResult) : (frame, numericResult)
+def $call_recv_init(frame, n, _) = $call_recv(frame, n)
+  -- if $(n <= frame.ARGC)
+def $call_recv_init(frame, n, LIT n_lit) = $receive_result(frame'', n_idx, numericResult')
+  -- if $(n > frame.ARGC)
+  -- if n_idx = $(n - 1)
+  -- if (frame', numericResult) = $receive_default_literal(frame, n_lit)
+  -- if (frame'', numericResult') = $default_type(frame', n, numericResult)
+
+def $default_type(frame, n, NUM_VALUE slotValue) = $call_type_arg(frame, n, n, slotValue)
+def $default_type(frame, _, numericResult) = (frame, numericResult) -- otherwise
+
+dec $return_type_error(frame, ztype, bytes) : transition
+def $return_type_error(frame, ztype, bytes_given) = $raise(frame, [84, 121, 112, 101, 69, 114, 114, 111, 114, 58, 32] ++ frame.FUNCNAME
+    ++ [40, 41, 58, 32, 82, 101, 116, 117, 114, 110, 32, 118, 97, 108, 117, 101, 32, 109, 117, 115, 116, 32, 98,
+         101, 32, 111, 102, 32, 116, 121, 112, 101, 32] ++ $call_type_name(ztype)
+    ++ [44, 32] ++ bytes_given ++ [32, 114, 101, 116, 117, 114, 110, 101, 100])
+
+dec $verified_value(frame, operand, operand, slotValue, slotValue, bool) : frame
+def $verified_value(frame, operand_r, _, _, slotValue_new, _) = $write(frame, operand_r, slotValue_new)
+  -- if operand_r =/= UNUSED
+def $verified_value(frame, UNUSED, _, slotValue, slotValue, _) = frame
+def $verified_value(frame, UNUSED, operand, slotValue_old, slotValue_new, true) = $assign(frame, operand, slotValue_new)
+  -- if slotValue_new =/= slotValue_old
+def $verified_value(frame, UNUSED, operand, slotValue_old, slotValue_new, false) = $bind(frame, operand, slotValue_new)
+  -- if slotValue_new =/= slotValue_old
+
+dec $verified_return(frame, operand, operand, slotValue, ztype, numericResult?, bool) : transition
+def $verified_return(frame, operand_r, operand_src, slotValue, _, NUM_VALUE slotValue_new, b_ref) =
+    CONTINUE $verified_value(frame, operand_r, operand_src, slotValue, slotValue_new, b_ref)
+def $verified_return(frame, _, _, slotValue, ztype, eps, _) = $return_type_error(frame, ztype, $hint_value_name(slotValue))
+def $verified_return(frame, _, _, _, _, NUM_UNSUPPORTED, _) = FINISH (UNSUPPORTED frame.STDOUT eps)
+
+def $call_verify_return(frame, _, UNUSED) = $return_type_error(frame, ztype, [110, 111, 110, 101])
+  -- if BODY (BODYDECL _ _ _ _ _ (ARGS _ _ ztype _) _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
+def $call_verify_return(frame, operand_r, operand_src) =
+    $verified_return(frame'', operand_r, operand_src, slotValue, ztype, numericResult?, $hint_bit(n_flags, 4096))
+  -- if operand_src =/= UNUSED
+  -- if BODY (BODYDECL _ n_flags _ _ _ (ARGS _ _ ztype _) _) _ _ _ _ _ _ = $call_body(frame.FUNCTIONS, frame.BODYKEY)
+  -- if (frame', slotValue) = $read_operand(frame, operand_src)
+  -- if (frame'', numericResult?) = $call_typed(frame', ztype, frame.STRICT, slotValue)
+
+def $call_verify_never(frame) = $raise(frame, [84, 121, 112, 101, 69, 114, 114, 111, 114, 58, 32] ++ frame.FUNCNAME
+    ++ [40, 41, 58, 32, 110, 101, 118, 101, 114, 45, 114, 101, 116, 117, 114, 110, 105, 110, 103, 32, 102, 117, 110,
+         99, 116, 105, 111, 110, 32, 109, 117, 115, 116, 32, 110, 111, 116, 32, 105, 109, 112, 108, 105, 99, 105, 116,
+         108, 121, 32, 114, 101, 116, 117, 114, 110])

@@ -89,6 +89,7 @@ fn validate_tree(
             ValueKind::Case(_) => match case_fields(arena, value)? {
                 ("BODY", &[decl, frame, pool, tries, ranges, children, code]) => {
                     let [temps, cache, locals, statics] = fields(arena, frame, "FRAME")?;
+                    let mut static_names = Vec::new();
                     if let Some(table) = get::opt(arena, &statics)? {
                         let [entries, _, _, layout, _] = fields(arena, table, "ARRAY")?;
                         if let Some(layout) = get::opt(arena, &layout)?
@@ -99,9 +100,10 @@ fn validate_tree(
                         }
                         for &entry in get::list(arena, &entries)? {
                             let [key, _] = fields(arena, entry, "ENTRY")?;
-                            if case_fields(arena, key)?.0 != "KEY" {
+                            let ("KEY", &[name]) = case_fields(arena, key)? else {
                                 return Err(Error::new("invalid static variable name"));
-                            }
+                            };
+                            static_names.push(arena.value.canon_id(name.node));
                         }
                     }
                     let locals = get::list(arena, &locals)?;
@@ -113,18 +115,18 @@ fn validate_tree(
                         return Err(Error::new("duplicate compiled variable name"));
                     }
                     let parameters = calls::parameters(arena, decl, locals)?;
-                    let locals = locals.len();
                     let cache_size = index(arena, cache)?;
                     if !cache_size.is_multiple_of(8) {
                         return Err(Error::new("unaligned runtime cache size"));
                     }
-                    let slots = locals + index(arena, temps)?;
+                    let slots = locals.len() + index(arena, temps)?;
                     // On the pinned 64-bit ABI, offsets use 16-byte zvals after five call-frame slots.
                     if slots > (u32::MAX / 16 - 5) as usize {
                         return Err(Error::new("frame exceeds Zend's slot range"));
                     }
                     let layout = Layout {
                         locals,
+                        static_names,
                         slots,
                         cache_size,
                         parameters,
@@ -305,8 +307,10 @@ impl Operand {
             Self::Literal(n) if n >= layout.pool.len() => {
                 Err(Error::new(format!("missing literal lit[{n}]")))
             }
-            Self::Cv(n) if n >= layout.locals => Err(Error::new(format!("invalid local CV{n}"))),
-            Self::Tmp(n) | Self::Var(n) if !(layout.locals..layout.slots).contains(&n) => {
+            Self::Cv(n) if n >= layout.locals.len() => {
+                Err(Error::new(format!("invalid local CV{n}")))
+            }
+            Self::Tmp(n) | Self::Var(n) if !(layout.locals.len()..layout.slots).contains(&n) => {
                 Err(Error::new(format!("invalid temporary slot {n}")))
             }
             _ => Ok(operand),
@@ -435,7 +439,9 @@ impl<'a> Instruction<'a> {
         let writable = left.writable();
         let optional_key = right.rvalue() || right == unused;
         let valid = match name {
-            "NOP" => left == unused && right == unused && result == unused,
+            "NOP" | "CHECK_UNDEF_ARGS" | "VERIFY_NEVER_TYPE" => {
+                left == unused && right == unused && result == unused
+            }
             "ASSIGN" | "ASSIGN_OP" => writable && right.rvalue(),
             "ASSIGN_REF" => writable && right.writable(),
             "MAKE_REF" => writable && right == unused && result.slot(),
@@ -551,6 +557,28 @@ impl<'a> Instruction<'a> {
                 left.value() && matches!(right, Operand::Literal(_)) && result == unused
             }
             "ECHO" | "RETURN" => left.rvalue() && right == unused && result == unused,
+            "RETURN_BY_REF" => left.value() && right == unused && result == unused,
+            "VERIFY_RETURN_TYPE" => {
+                layout.parameters.returns
+                    && (left.value() || left == unused)
+                    && right == unused
+                    && (!matches!(left, Operand::Literal(_)) || result.slot())
+            }
+            "BIND_STATIC" | "BIND_INIT_STATIC_OR_JMP" => {
+                matches!(left, Operand::Cv(_))
+                    && result == unused
+                    && if name == "BIND_STATIC" {
+                        right.value() || right == unused
+                    } else {
+                        matches!(right, Operand::Target(_))
+                    }
+            }
+            "FUNC_NUM_ARGS" => left == unused && right == unused && result.slot(),
+            "FUNC_GET_ARGS" => {
+                matches!(left, Operand::Unused | Operand::Literal(_))
+                    && right == unused
+                    && result.slot()
+            }
             "INIT_FCALL" | "INIT_FCALL_BY_NAME" | "INIT_NS_FCALL_BY_NAME" => {
                 (if name == "INIT_FCALL" {
                     matches!(left, Operand::Immediate(_))
@@ -562,25 +590,29 @@ impl<'a> Instruction<'a> {
             "DO_ICALL" | "DO_UCALL" | "DO_FCALL" | "DO_FCALL_BY_NAME" => {
                 left == unused && right == unused
             }
-            "RECV" => {
+            "RECV" | "RECV_INIT" | "RECV_VARIADIC" => {
                 matches!(left, Operand::Immediate(_))
-                    && (right == unused || matches!(right, Operand::Immediate(_)))
+                    && match name {
+                        "RECV" => right == unused || matches!(right, Operand::Immediate(_)),
+                        "RECV_INIT" => matches!(right, Operand::Literal(_)),
+                        _ => right == unused,
+                    }
                     && matches!(result, Operand::Cv(_))
             }
-            "SEND_VAL" | "SEND_VAL_EX" | "SEND_VAR" | "SEND_VAR_EX" | "SEND_VAR_NO_REF_EX"
-            | "SEND_FUNC_ARG" | "CHECK_FUNC_ARG" => {
+            "SEND_VAL" | "SEND_VAL_EX" | "SEND_VAR" | "SEND_VAR_EX" | "SEND_REF"
+            | "SEND_VAR_NO_REF" | "SEND_VAR_NO_REF_EX" | "SEND_FUNC_ARG" | "CHECK_FUNC_ARG" => {
                 (match name {
                     "SEND_VAL" | "SEND_VAL_EX" => matches!(
                         left,
                         Operand::Literal(_) | Operand::Tmp(_) | Operand::Var(_)
                     ),
-                    "SEND_VAR" | "SEND_VAR_EX" => left.writable(),
+                    "SEND_VAR" | "SEND_VAR_EX" | "SEND_REF" => left.writable(),
                     "CHECK_FUNC_ARG" => left == unused,
                     _ => matches!(left, Operand::Var(_)),
                 }) && matches!(right, Operand::Immediate(_) | Operand::Literal(_))
                     && result == unused
             }
-            "SEND_USER" => {
+            "SEND_USER" | "SEND_UNPACK" => {
                 left.value() && matches!(right, Operand::Immediate(_)) && result == unused
             }
             _ => return Ok(row),
@@ -597,8 +629,8 @@ impl<'a> Instruction<'a> {
             )
             | ("BIND_GLOBAL", _, Operand::Literal(n)) => n..n + 1,
             (
-                "INIT_FCALL" | "SEND_VAL" | "SEND_VAL_EX" | "SEND_VAR" | "SEND_VAR_EX"
-                | "SEND_VAR_NO_REF_EX" | "SEND_FUNC_ARG" | "CHECK_FUNC_ARG",
+                "INIT_FCALL" | "SEND_VAL" | "SEND_VAL_EX" | "SEND_VAR" | "SEND_VAR_EX" | "SEND_REF"
+                | "SEND_VAR_NO_REF" | "SEND_VAR_NO_REF_EX" | "SEND_FUNC_ARG" | "CHECK_FUNC_ARG",
                 _,
                 Operand::Literal(n),
             ) => n..n + 1,
@@ -638,7 +670,7 @@ impl<'a> Instruction<'a> {
                 if matches!(
                     name,
                     "CONCAT" | "FAST_CONCAT" | "ROPE_INIT" | "ROPE_ADD" | "ROPE_END"
-                ) && case_fields(arena, value)?.0 != "STRING"
+                ) && !matches!(case_fields(arena, value)?.0, "STRING" | "REFCOUNTED_STRING")
                 {
                     return Err(Error::new(format!(
                         "expected a string in lit[{n}] for {name}"
@@ -653,8 +685,8 @@ impl<'a> Instruction<'a> {
         };
         let cache_bytes = match name {
             "INIT_FCALL" | "INIT_FCALL_BY_NAME" | "INIT_NS_FCALL_BY_NAME" => 8,
-            "SEND_VAL" | "SEND_VAL_EX" | "SEND_VAR" | "SEND_VAR_EX" | "SEND_VAR_NO_REF_EX"
-            | "SEND_FUNC_ARG" | "CHECK_FUNC_ARG"
+            "SEND_VAL" | "SEND_VAL_EX" | "SEND_VAR" | "SEND_VAR_EX" | "SEND_REF"
+            | "SEND_VAR_NO_REF" | "SEND_VAR_NO_REF_EX" | "SEND_FUNC_ARG" | "CHECK_FUNC_ARG"
                 if matches!(right, Operand::Literal(_)) =>
             {
                 16
@@ -662,16 +694,21 @@ impl<'a> Instruction<'a> {
             _ => 0,
         };
         if cache.is_some() != (cache_bytes != 0)
-            || cache.is_some_and(|n| {
-                !n.is_multiple_of(8) || n > layout.cache_size || cache_bytes > layout.cache_size - n
-            })
+            || cache.is_some_and(|n| !layout.cache_fits(n, cache_bytes))
         {
             return Err(Error::new(format!("invalid runtime cache slot for {name}")));
         }
-        if !valid_ext
-            || get::opt(arena, &default_cache)?.is_some()
-            || get::opt(arena, &mask)?.is_some()
+        let default_cache = get::opt(arena, &default_cache)?
+            .map(|n| index(arena, n))
+            .transpose()?;
+        let deferred_default = matches!((name, right), ("RECV_INIT", Operand::Literal(n))
+            if layout.literal_tag(arena, n)? == "DEFERRED");
+        if default_cache.is_some() != deferred_default
+            || default_cache.is_some_and(|n| !layout.cache_fits(n, 16))
         {
+            return Err(Error::new(format!("invalid default cache slot for {name}")));
+        }
+        if !valid_ext || get::opt(arena, &mask)?.is_some() {
             return Err(Error::new(format!("unexpected metadata for {name}")));
         }
         if get::bool(arena, &numeric)? {
@@ -713,6 +750,29 @@ impl<'a> Instruction<'a> {
             }
         }
         match (name, result, left) {
+            ("BIND_STATIC" | "BIND_INIT_STATIC_OR_JMP", _, Operand::Cv(n)) => {
+                // On the pinned ABI a static table bucket is 32 bytes. BIND_STATIC packs bind flags in its offset.
+                let offset = if name == "BIND_STATIC" {
+                    extended_value & !7
+                } else {
+                    extended_value
+                };
+                if !offset.is_multiple_of(32)
+                    || layout.static_names.get(offset / 32)
+                        != Some(&arena.value.canon_id(layout.locals[n].node))
+                {
+                    return Err(Error::new(
+                        "static variable offset does not identify the named binding",
+                    ));
+                }
+            }
+            ("FUNC_GET_ARGS", _, Operand::Literal(n)) => {
+                let [value] = fields(arena, layout.pool[n], "LITERAL")?;
+                let valid = matches!(case_fields(arena, value)?, ("INT", &[n]) if signed_index(arena, n)? >= 0);
+                if !valid {
+                    return Err(Error::new("argument offset must be a nonnegative integer"));
+                }
+            }
             ("INIT_ARRAY" | "ADD_ARRAY_ELEMENT" | "CAST", _, Operand::Literal(n))
                 if (name != "CAST" || extended_value == 7)
                     && layout.literal_tag(arena, n)? == "UNDEF" =>
@@ -763,7 +823,8 @@ impl<'a> Instruction<'a> {
 }
 
 struct Layout<'a> {
-    locals: usize,
+    locals: &'a [Value],
+    static_names: Vec<CanonId<ValueKind>>,
     slots: usize,
     cache_size: usize,
     parameters: calls::Parameters,
@@ -771,13 +832,20 @@ struct Layout<'a> {
 }
 
 impl Layout<'_> {
+    fn cache_fits(&self, offset: usize, bytes: usize) -> bool {
+        offset.is_multiple_of(8) && offset <= self.cache_size && bytes <= self.cache_size - offset
+    }
+
     fn literal_tag<'a>(&self, arena: &'a Arena, n: usize) -> Result<&'a str> {
         let literal = self
             .pool
             .get(n)
             .ok_or_else(|| Error::new(format!("missing literal lit[{n}]")))?;
         let [value] = fields(arena, *literal, "LITERAL")?;
-        Ok(case_fields(arena, value)?.0)
+        Ok(match case_fields(arena, value)?.0 {
+            "REFCOUNTED_STRING" => "STRING",
+            tag => tag,
+        })
     }
 
     fn validate_ranges(
@@ -818,7 +886,7 @@ impl Layout<'_> {
         for &range in get::list(arena, &ranges)? {
             let [slot, kind, start, end] = fields(arena, range, "LIVE")?;
             let (start, end) = (index(arena, start)?, index(arena, end)?);
-            if !(self.locals..self.slots).contains(&index(arena, slot)?)
+            if !(self.locals.len()..self.slots).contains(&index(arena, slot)?)
                 || index(arena, kind)? > 4
                 || start < previous
                 || start >= end
@@ -1068,6 +1136,11 @@ fn check_array(
         };
         match case_fields(arena, payload)? {
             ("UNDEF", _) => return Err(Error::new("undef cannot be an array element")),
+            ("REFCOUNTED_STRING", _) if immutable => {
+                return Err(Error::new(
+                    "an immutable array cannot contain a refcounted string",
+                ));
+            }
             ("ARRAY", &[_, _, _, _, child_immutable])
                 if immutable && !get::bool(arena, &child_immutable)? =>
             {

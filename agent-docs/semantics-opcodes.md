@@ -63,6 +63,8 @@ BIND_GLOBAL FETCH_GLOBALS DECLARE_CONST FETCH_CONSTANT DEFINED
 
 4A executes `INIT_FCALL` and the literal-name `INIT_FCALL_BY_NAME` for unconditional unit functions and `strlen`. The latter occurs in ordinary recursive calls. Positional by-value sends, read-mode argument fetches, `RECV` and the matching `DO_*` instructions enter here. A checked send can need the target's parameter mode before invocation. A direct call to an unmodeled builtin can evaluate arguments and produce output before stopping at invocation. [Direct calls](../spec/02-vm/24-direct-calls.watsup) · [Argument evaluation](../tests/project/call_unsupported_builtin.php)
 
+4B extends direct calls with named arguments, array unpacking, variadics and by-reference sends and returns. `CHECK_UNDEF_ARGS` fills skipped parameters before invocation. `RECV_INIT` evaluates a deferred default when needed. `VERIFY_RETURN_TYPE` and `VERIFY_NEVER_TYPE` enforce the declared result. `BIND_STATIC` and `BIND_INIT_STATIC_OR_JMP` share a local between calls to the same function. Ordinary and specialized argument-inspection calls see the current positional parameters, including changes made by the callee. [Argument binding](../spec/02-vm/26-call-arguments.watsup) · [Parameter and return checks](../spec/02-vm/27-call-receive.watsup) · [References](../spec/02-vm/28-call-references.watsup) · [Static locals](../spec/02-vm/29-static-locals.watsup) · [Argument inspection](../spec/02-vm/30-argument-inspection.watsup)
+
 ```text
 SEND_VAR_NO_REF_EX INIT_FCALL_BY_NAME DO_FCALL INIT_FCALL RECV RECV_INIT SEND_VAL
 SEND_VAR_EX SEND_REF INIT_NS_FCALL_BY_NAME FETCH_FUNC_ARG FETCH_DIM_FUNC_ARG CHECK_FUNC_ARG

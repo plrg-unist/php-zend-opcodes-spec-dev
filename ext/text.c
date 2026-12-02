@@ -438,7 +438,7 @@ static void restore_mixed_layout(HashTable *table, uint32_t capacity, uint32_t c
     }
 }
 
-static zend_string *intern_literal_string(zend_string *source)
+zend_string *zo_intern_string(zend_string *source)
 {
     if (ZSTR_IS_INTERNED(source)) return source;
     zend_string *str = zend_string_init_interned(ZSTR_VAL(source), ZSTR_LEN(source), false);
@@ -458,11 +458,6 @@ static zend_string *intern_literal_string(zend_string *source)
     return str;
 }
 
-void zo_intern_literal_string(zval *value)
-{
-    ZVAL_INTERNED_STR(value, intern_literal_string(Z_STR_P(value)));
-}
-
 /* A frozen table and any PHP copy can hold the same deferred expression until request shutdown. */
 typedef struct zo_immutable_ast {
     zend_ast_ref *ast;
@@ -477,8 +472,8 @@ static void prepare_immutable_entry(zo_reader *r, zval *entry)
     if (Z_TYPE_P(entry) == IS_ARRAY && !(GC_FLAGS(Z_ARR_P(entry)) & IS_ARRAY_IMMUTABLE)) {
         zo_fail(r, "an immutable array cannot contain a mutable array");
     }
-    if (Z_TYPE_P(entry) == IS_STRING) {
-        zo_intern_literal_string(entry);
+    if (Z_TYPE_P(entry) == IS_STRING && Z_REFCOUNTED_P(entry)) {
+        zo_fail(r, "an immutable array cannot contain a refcounted string");
     } else if (Z_TYPE_P(entry) == IS_CONSTANT_AST) {
         zo_immutable_ast *owner = zend_arena_alloc(&CG(arena), sizeof(*owner));
         owner->ast = Z_AST_P(entry);
@@ -562,7 +557,7 @@ static bool read_array(zo_reader *r, zval *result, bool *immutable)
             zend_long index = 0;
             if (r->p < r->end && *r->p == '"') {
                 key = zo_string(r);
-                if (*immutable) key = intern_literal_string(key);
+                if (*immutable) key = zo_intern_string(key);
             } else {
                 index = zo_long(r);
             }
@@ -610,7 +605,11 @@ void zo_put_value(zo_writer *writer, const zval *value)
             smart_str_appendc(out, ')');
             break;
         case IS_DOUBLE: print_float(out, Z_DVAL_P(value)); break;
-        case IS_STRING: zo_put_string(out, Z_STR_P(value)); break;
+        case IS_STRING:
+            if (Z_REFCOUNTED_P(value)) smart_str_appends(out, "refcounted(");
+            zo_put_string(out, Z_STR_P(value));
+            if (Z_REFCOUNTED_P(value)) smart_str_appendc(out, ')');
+            break;
         case IS_ARRAY:  put_array_value(writer, Z_ARRVAL_P(value)); break;
         case IS_CONSTANT_AST: zo_put_ast(writer, value); break;
         default: zo_unsupported("literal with Zend type %d", Z_TYPE_P(value));
@@ -631,7 +630,12 @@ static bool get_value(zo_reader *r, zval *value, bool *pending_immutable)
         ZVAL_DOUBLE(value, read_float(r));
         zo_expect(r, ")");
     } else if (r->p < r->end && *r->p == '"') {
-        ZVAL_STR(value, zo_string(r));
+        ZVAL_INTERNED_STR(value, zo_intern_string(zo_string(r)));
+    } else if (zo_take(r, "refcounted(")) {
+        zend_string *str = zo_string(r);
+        if (ZSTR_IS_INTERNED(str)) str = zend_string_init(ZSTR_VAL(str), ZSTR_LEN(str), false);
+        ZVAL_STR(value, str);
+        zo_expect(r, ")");
     } else if (zo_take(r, "array(")) {
         bool immutable;
         bool without_deferred = read_array(r, value, &immutable);

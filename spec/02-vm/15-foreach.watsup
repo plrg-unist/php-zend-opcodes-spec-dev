@@ -110,9 +110,9 @@ def $select_iteration(frame, operand_a, n_row, slotValue) =
 
 ;; Turning an existing bucket into a reference is seen by every owner of the
 ;; table, including a copy made after the loop started.
-dec $foreach_element_ref(frame, operand, slotValue, arraykey, slotValue) : (frame, slotValue)
-def $foreach_element_ref(frame, _, _, _, REFERENCE n) = (frame, REFERENCE n)
-def $foreach_element_ref(frame, operand_a, slotValue_array, arraykey, slotValue) =
+dec $array_element_ref(frame, operand, slotValue, arraykey, slotValue) : (frame, slotValue)
+def $array_element_ref(frame, _, _, _, REFERENCE n) = (frame, REFERENCE n)
+def $array_element_ref(frame, operand_a, slotValue_array, arraykey, slotValue) =
   ($assign(frame'', operand_a, $store_bucket(slotValue_array, arraykey, slotValue_ref)), slotValue_ref)
   -- if ~$is_reference(slotValue)
   -- if (frame', slotValue_ref) = $new_reference(frame, slotValue)
@@ -126,7 +126,7 @@ def $live_entry(frame, operand_r, operand_a, operand_dst, n_row, _, slotValue_ar
   -- if LIVE n_reg (ITER_AT arrayId _) iteratorPosition* = frame.ITERATORS[n_row]
   -- if frame' = frame[.ITERATORS[n_row] = LIVE n_reg (ITER_AT arrayId n) iteratorPosition*]
   -- if frame'' = $write(frame', operand_r, $key_value(arraykey))
-  -- if (frame_out, slotValue_ref) = $foreach_element_ref(frame'', operand_a, slotValue_array, arraykey, slotValue)
+  -- if (frame_out, slotValue_ref) = $array_element_ref(frame'', operand_a, slotValue_array, arraykey, slotValue)
 
 dec $fetch_foreach(frame, opcode, operand, operand, operand, nat, slotValue) : transition
 def $fetch_foreach(frame, FE_FETCH_R, operand_r, operand_a, operand_dst, n_exit, slotValue) =

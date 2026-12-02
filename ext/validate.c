@@ -618,8 +618,8 @@ static void check_body_instruction(zo_reader *r, const zend_op_array *b, const z
             break;
         case ZEND_FUNC_GET_ARGS:
             if (op->op1_type == IS_CONST && (Z_TYPE_P(RT_CONSTANT(op, op->op1)) != IS_LONG
-                    || (zend_ulong)Z_LVAL_P(RT_CONSTANT(op, op->op1)) > UINT32_MAX)) {
-                invalid(r, b, op, "argument offset must be a nonnegative 32-bit integer");
+                    || Z_LVAL_P(RT_CONSTANT(op, op->op1)) < 0)) {
+                invalid(r, b, op, "argument offset must be a nonnegative integer");
             }
             break;
         case ZEND_FETCH_R:
@@ -795,7 +795,9 @@ static uint32_t check_bound_arg(zo_reader *r, const zend_op *send, uint32_t mask
     if (Z_TYPE_P(value) == IS_ARRAY && !(GC_FLAGS(Z_ARR_P(value)) & IS_ARRAY_IMMUTABLE)) {
         zo_fail(r, "a constant-bound array must be immutable");
     }
-    if (Z_TYPE_P(value) == IS_STRING) zo_intern_literal_string(value);
+    if (Z_TYPE_P(value) == IS_STRING && Z_REFCOUNTED_P(value)) {
+        zo_fail(r, "a constant-bound string must be interned");
+    }
     return bit;
 }
 

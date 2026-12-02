@@ -22,6 +22,11 @@ impl Parser<'_> {
             let bytes = self.bytes()?;
             return self.case("zval", "STRING", [bytes]);
         }
+        if self.take("refcounted(") {
+            let bytes = self.bytes()?;
+            self.expect(")")?;
+            return self.case("zval", "REFCOUNTED_STRING", [bytes]);
+        }
         if self.take("int(") {
             let n = self.i64()?;
             self.expect(")")?;
@@ -228,6 +233,11 @@ impl Printer<'_> {
             ("TRUE", []) => self.out.push_str("true"),
             ("INT", [n]) => write!(self.out, "int({})", self.int(*n)?)?,
             ("STRING", [bytes]) => self.bytes(*bytes)?,
+            ("REFCOUNTED_STRING", [bytes]) => {
+                self.out.push_str("refcounted(");
+                self.bytes(*bytes)?;
+                self.out.push(')');
+            }
             ("FLOAT", [value]) => {
                 let bits = self.nat(*value)?;
                 let float = f64::from_bits(bits);

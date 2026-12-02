@@ -65,7 +65,7 @@ syntax literalCursor = ORDINAL_CURSOR nat | PHYSICAL_CURSOR nat
 syntax literalLayout = PACKED_LITERAL nat | MIXED_LITERAL | MIXED_TABLE nat nat*
 syntax zval =
   | UNDEF | NULL | FALSE | TRUE
-  | INT int | FLOAT nat | STRING bytes
+  | INT int | FLOAT nat | STRING bytes | REFCOUNTED_STRING bytes
   | ARRAY arrayentry* int? literalCursor? literalLayout? bool
   | SHARED_ARRAY nat zval
   | DEFERRED expr

@@ -1,6 +1,6 @@
 ;; User constants keep their values alive. Lookup caches remember the selected
 ;; name, including a namespace fallback, but do not own a separate array value.
-dec $eval_constant_expr(frame, expr, nat) : (frame, numericResult)
+dec $eval_marked_expr(frame, expr, nat) : (frame, numericResult)
 
 dec $halt_name() : bytes
 def $halt_name() = [95, 95, 67, 79, 77, 80, 73, 76, 69, 82, 95, 72, 65, 76, 84, 95, 79, 70, 70, 83, 69, 84, 95, 95]
@@ -15,12 +15,15 @@ dec $registered_or_builtin(predefinedConstants, slotValue?, bytes) : constantInf
 def $registered_or_builtin(_, slotValue, _) = CONST_INFO slotValue eps
 def $registered_or_builtin(predefinedConstants, eps, bytes) = $builtin_constant(predefinedConstants, bytes)
 
-dec $table_constant(frame, bytes) : constantInfo?
-def $table_constant(frame, bytes) = $registered_or_builtin(frame.PREDEFINED, $array_find(frame.CONSTANTS, KEY bytes), bytes)
+dec $marked_table_constant(frame, bytes) : constantInfo?
+def $marked_table_constant(frame, bytes) = $registered_or_builtin(frame.PREDEFINED, $array_find(frame.CONSTANTS, KEY bytes), bytes)
 
-dec $constant_spelling(frame, nat) : bytes
-def $constant_spelling(frame, n) = bytes
-  -- if LITERAL (STRING bytes) = frame.POOL[n]
+;; A constant can supply the result of a deferred default, which observes
+;; string interning. An ordinary opcode fetch simply reads its PHP value.
+dec $table_constant(frame, bytes) : constantInfo?
+def $table_constant(frame, bytes) = CONST_INFO $unmark_strings(slotValue) bytes_notice?
+  -- if CONST_INFO slotValue bytes_notice? = $marked_table_constant(frame, bytes)
+def $table_constant(_, _) = eps -- otherwise
 
 dec $const_lower(nat) : nat
 def $const_lower(n) = $(n + 32) -- if $(65 <= n) /\ $(n <= 90)
@@ -66,13 +69,13 @@ def $constant_result(bytes, eps) = NUM_ERROR ([69, 114, 114, 111, 114, 58, 32, 8
 
 dec $constant_fallback(frame, bytes, nat, constantInfo?) : constantInfo?
 def $constant_fallback(_, _, _, constantInfo) = constantInfo
-def $constant_fallback(frame, bytes, 2048, eps) = $unqualified_constant(frame, bytes, $table_constant(frame, bytes))
+def $constant_fallback(frame, bytes, 2048, eps) = $unqualified_constant(frame, bytes, $marked_table_constant(frame, bytes))
 def $constant_fallback(_, _, 0, eps) = eps
 
 dec $constant_expr_lookup(frame, bytes, nat, nat) : constantInfo?
-def $constant_expr_lookup(frame, bytes, _, 0) = $unqualified_constant(frame, bytes, $table_constant(frame, bytes))
+def $constant_expr_lookup(frame, bytes, _, 0) = $unqualified_constant(frame, bytes, $marked_table_constant(frame, bytes))
 def $constant_expr_lookup(frame, bytes, n_flags, n_end) =
-  $constant_fallback(frame, $numeric_tail(bytes, n_end), n_flags, $table_constant(frame, $constant_key(bytes, n_end)))
+  $constant_fallback(frame, $numeric_tail(bytes, n_end), n_flags, $marked_table_constant(frame, $constant_key(bytes, n_end)))
   -- if $(n_end > 0)
 
 ;; A compiled CONSTANT expression carries its resolved global name.
@@ -119,7 +122,7 @@ def $initializer_expr(_) = eps -- otherwise
 
 dec $declare_constant(frame, bytes, nat, slotValue, expr?) : transition
 def $declare_constant(frame, bytes, n, _, expr) = $declaration_result(frame'', bytes, numericResult')
-  -- if (frame', numericResult) = $eval_constant_expr(frame, expr, n)
+  -- if (frame', numericResult) = $eval_marked_expr(frame, expr, n)
   -- if (frame'', numericResult') = $dimension_diagnostics(frame', numericResult)
 def $declare_constant(frame, bytes, _, slotValue, eps) = $declaration_result(frame, bytes, NUM_VALUE slotValue)
 
@@ -133,7 +136,7 @@ def $cached_constant_name(_, _, _) = eps -- otherwise
 
 ;; FETCH_CONSTANT carries a diagnostic spelling and separate lookup keys.
 dec $quick_constant_key(frame, nat, nat, bytes) : bytes
-def $quick_constant_key(frame, n, n_flags, bytes) = $constant_spelling(frame, $(n + 2))
+def $quick_constant_key(frame, n, n_flags, bytes) = $pool_name(frame, $(n + 2))
   -- if $((n_flags / 2048) \ 2 = 1)
   -- if $table_constant(frame, bytes) = eps
 def $quick_constant_key(_, _, _, bytes) = bytes -- otherwise
@@ -144,8 +147,8 @@ def $fetch_constant(frame, operand_r, _, _, _, bytes) =
   CONTINUE $write(frame, operand_r, slotValue)
   -- if CONST_INFO slotValue _ = $table_constant(frame, bytes)
 def $fetch_constant(frame, operand_r, n, n_flags, n_cache, eps) =
-  $apply_numeric(frame', operand_r, UNUSED, eps, $constant_result($constant_spelling(frame, n), constantInfo?))
-  -- if bytes = $quick_constant_key(frame, n, n_flags, $constant_spelling(frame, $(n + 1)))
+  $apply_numeric(frame', operand_r, UNUSED, eps, $constant_result($pool_name(frame, n), constantInfo?))
+  -- if bytes = $quick_constant_key(frame, n, n_flags, $pool_name(frame, $(n + 1)))
   -- if constantInfo? = $table_constant(frame, bytes)
   -- if frame' = $fetched_cache(frame, n_cache, bytes, constantInfo?)
 
@@ -154,10 +157,11 @@ def $fetched_cache(frame, n, bytes, CONST_INFO _ eps) =
 def $fetched_cache(frame, _, _, _) = frame -- otherwise
 
 def $constant_step(frame, DECLARE_CONST, _, LIT n_name, LIT n_value, _, _) =
-  $declare_constant(frame, $constant_spelling(frame, n_name), n_value, slotValue, $initializer_expr(slotValue))
-  -- if slotValue = $raw_read(frame, LIT n_value)
+  $declare_constant(frame, $pool_name(frame, n_name), n_value, slotValue, $initializer_expr(slotValue))
+  -- if LITERAL zval = frame.POOL[n_value]
+  -- if slotValue = $literal_expression_value(zval, POOL_LITERAL frame.BODYKEY n_value, eps)
 def $constant_step(frame, FETCH_CONSTANT, operand_r, IMM n_flags, LIT n, extension?, _) =
   $fetch_constant(frame, operand_r, n, n_flags, n_cache, $cached_constant_name(frame.CACHE, frame.BODYKEY, n_cache))
   -- if n_cache = $ext_value(extension?)
 def $constant_step(frame, DEFINED, operand_r, LIT n, _, _, smartbranch?) =
-  CONTINUE $comparison(frame, operand_r, smartbranch?, $table_constant(frame, $constant_spelling(frame, n)) =/= eps)
+  CONTINUE $comparison(frame, operand_r, smartbranch?, $table_constant(frame, $pool_name(frame, n)) =/= eps)
