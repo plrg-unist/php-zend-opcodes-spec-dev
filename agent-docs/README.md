@@ -13,7 +13,7 @@ Report to the user any proposed limit in the spec or its tools that goes beyond 
 - [Zend opcode AST and Rust library](opcode-ast.md) covers the spec types, library API and Cargo tests.
 - [Execution semantics scope](semantics-scope.md) records the single-unit boundary, execution outcomes, and how to decide which Zend effects and builtin behaviors to model.
 - [Execution abstraction review](semantics-abstraction-review.md) records the observed outcomes and proposed treatment of build inputs, tool limits and engine optimizations.
-- The [hand-written opcode audit](handwritten-opcode-audit.md) records compiler witnesses and unresolved cases. The [replacement analysis](handwritten-operation-replacements.md) traces the original 63 impossible operations to PHP alternatives and records which fixtures were retired.
+- The [current fixture inventory](handwritten-opcode-fixtures.md#current-fixtures) records the retention reason or review status of each remaining `.zop`. The [hand-written opcode audit](handwritten-opcode-audit.md) records compiler witnesses and unresolved cases. The [replacement analysis](handwritten-operation-replacements.md) traces the original 63 impossible operations to PHP alternatives and records which fixtures were retired.
 - [Semantics milestones](semantics-roadmap.md) gives cumulative targets, library coverage and acceptance tests. [Opcode assignments](semantics-opcodes.md) maps the pinned mnemonics to those milestones.
 - [PHP source corpus](test-corpus.md) lists the local fixtures and how to select and copy more from php-src.
 - [Testing the opcode printer and loader](extension-testing.md) describes the test runner and its checks.

@@ -2,7 +2,16 @@
 
 The [printer and loader tests](extension-testing.md) exercise the full codec corpus. The [semantics suite](../scripts/test_semantics.py) compares executions within the [agreed runtime scope](semantics-scope.md).
 
-Prefer PHP-source fixtures and retire handwritten listings wherever compiled tests can cover the intended behavior. For each `.zop` proposed for retention, state what it checks and why a PHP-source case or an existing test cannot serve that purpose. A pattern the compiler cannot produce needs a concrete reason, such as exercising an otherwise uncovered spec rule or testing a loader diagnostic. Report each such fixture to the user with its purpose and any difference from Zend. Execution results on these patterns may differ from Zend. [Execution scope](../design-docs/scope.md) · [Audit of existing fixtures](handwritten-opcode-audit.md)
+## Retention reasons
+
+Prefer PHP-source fixtures and retire handwritten listings wherever compiled tests can cover the intended behavior. The [current fixture inventory](handwritten-opcode-fixtures.md#current-fixtures) records the applicable reason or review status for every remaining `.zop`. Update it when a fixture is added, replaced, retired or its retention decision changes.
+
+1. **Future spec support.** Executing the compiled PHP replacement reaches an opcode or builtin the spec does not support yet. Replace the listing when the needed feature lands. [Milestone dependencies](handwritten-operation-replacements.md#source-coverage-for-the-remaining-33)
+2. **Loader tests.** The test needs malformed input to exercise a rejection diagnostic, or valid field values at a boundary that is impractical to produce from PHP. The frame-boundary listing checks loading and round-tripping a call that execution skips. [Malformed fixtures](handwritten-opcode-fixtures.md#structural-rejection-fixtures) · [Frame-boundary fixture](../tests/project/call_frame_bounds.zop)
+3. **Multiple PHP source files.** Reproducing the tested instructions or embedded literal state requires multiple PHP source files. [Mutable cursor example](handwritten-opcode-audit.md#retained-mutable-cursor-fixture)
+4. **Different Zend build.** Another Zend build emits the tested instruction form. The literal-first `MUL` fixture exercises the operand order preserved by a VM generated without specialization. [Operand-order decision](handwritten-operation-replacements.md#source-coverage-for-the-remaining-33)
+
+For each `.zop` proposed for retention, state what it checks and why a PHP-source case or an existing test cannot serve that purpose. A pattern the compiler cannot produce needs a concrete reason, such as exercising an otherwise uncovered spec rule or testing a loader diagnostic. Report each such fixture to the user with its purpose and any difference from Zend. Execution results on these patterns may differ from Zend. [Execution scope](../design-docs/scope.md) · [Audit of existing fixtures](handwritten-opcode-audit.md)
 
 ## Spec executable and differential suite
 

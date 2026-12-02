@@ -1,6 +1,41 @@
 # Hand-written opcode fixture inventory
 
-This is the per-file evidence for the milestone 4A audit at commit `a87705e`. Retired listings appear by basename and remain readable with `git show a87705e:tests/project/<basename>.zop`. A finding of **Operation**, **Setup** or **Both** identifies a compiler-impossible pattern in the tested instruction sequence, its surrounding construction, or both. **Witness** means compiled PHP reproduced the relevant pattern. **Open** means the exact combination remains unresolved. The inventory allows ordinary differences in temporary numbering, paths and line numbers. [Audit findings](handwritten-opcode-audit.md) · [Retired fixtures](handwritten-operation-replacements.md#retired-execution-fixtures)
+## Current fixtures
+
+There are 61 `.zop` fixtures. All 37 in the [structural rejection table](#structural-rejection-fixtures) are retained under reason 2. The other 24 are listed below. The [four agreed retention reasons](differential-testing.md#retention-reasons) apply to the tested pattern. A verified PHP replacement or an open investigation has its own status until the project makes a retention decision.
+
+| Fixture | Reason or status | Decision or next step |
+| --- | --- | --- |
+| [reference_ops_temporaries.zop](../tests/project/reference_ops_temporaries.zop) | 1 · Future spec support | Replace in 4B when a function can return a reference with one remaining owner. |
+| [constant_reserved_names.zop](../tests/project/constant_reserved_names.zop) | 1 · Future spec support | Replace in 4D when the ordinary profile can execute `define()`. |
+| [review_constant_binary_names.zop](../tests/project/review_constant_binary_names.zop) | 1 · Future spec support | Replace in 4D using `define()` to register a name containing a NUL byte. |
+| [deferred_literal_identity.zop](../tests/project/deferred_literal_identity.zop) | 1 · Future spec support | Replace when traits (milestone 7) and closure rebinding are available. Rebinding has no assigned milestone. |
+| [call_frame_bounds.zop](../tests/project/call_frame_bounds.zop) | 2 · Loader tests | Keep in the loader and round-trip suites to check maximum frame and argument offsets. |
+| [literal_copy_cursor_mutable.zop](../tests/project/literal_copy_cursor_mutable.zop) | 3 · Multiple PHP source files | Keep. A preparation file and a main file reproduce the listing byte for byte. [PHP sources](handwritten-opcode-audit.md#retained-mutable-cursor-fixture) |
+| [array_literal_shared_layout.zop](../tests/project/array_literal_shared_layout.zop) | 3 · Multiple PHP source files | The verified two-file export embeds the shared child and its next append key of 9. Using that export in place of the handwritten listing is proposed. |
+| [array_operator_raw_keys.zop](../tests/project/array_operator_raw_keys.zop) | 3 · Multiple PHP source files | Retention proposed. Two PHP files reproduce the checked-in listing with distinct integer and string keys byte for byte. [PHP sources](handwritten-operation-replacements.md#reproducing-the-raw-array-key-fixture) |
+| [numeric_multiply_literal_first.zop](../tests/project/numeric_multiply_literal_first.zop) | 4 · Different Zend build | Keep the spec-only check of literal-first operand order. [Build and expected diagnostic](handwritten-operation-replacements.md#source-coverage-for-the-remaining-33) |
+| [hidden_magic_method.zop](../tests/project/hidden_magic_method.zop) | Native diagnostic mismatch under review | One PHP file reproduces the class. Correcting the native loader's warning location would allow the PHP replacement to pass the round-trip test. |
+| [addition_after_echo.zop](../tests/project/addition_after_echo.zop) | PHP replacement verified | Preserve the binary output prefix and optimized addition of two literals. |
+| [binary64_payloads.zop](../tests/project/binary64_payloads.zop) | PHP replacement verified | Preserve the NaN payload and negative zero in the codec test. |
+| [concat_float_after_warning.zop](../tests/project/concat_float_after_warning.zop) | PHP replacement verified | Preserve the undefined-variable warning before the float output. |
+| [environment_concat_conversion.zop](../tests/project/environment_concat_conversion.zop) | PHP replacement verified | Preserve the array-to-string warning before the spec stops. |
+| [foreach_empty_positions.zop](../tests/project/foreach_empty_positions.zop) | PHP replacement verified | Use the compiled empty literal and both loops. The proposed default cursor rule covers the omitted and explicit zero spellings. |
+| [handwritten.zop](../tests/project/handwritten.zop) | PHP replacement verified | Update the Rust tests and the README example that consume the listing. |
+| [installation_php_binary.zop](../tests/project/installation_php_binary.zop) | PHP replacement verified | Use a namespaced runtime lookup for the CLI override checks. |
+| [nan_xor_array.zop](../tests/project/nan_xor_array.zop) | PHP replacement verified | Supply the original NaN bits and check the boolean-conversion warning. |
+| [numeric_caught_warning.zop](../tests/project/numeric_caught_warning.zop) | PHP replacement verified | Preserve the non-numeric warning prefix and Zend's catch path. |
+| [shared_array_identity.zop](../tests/project/shared_array_identity.zop) | PHP replacement verified | Preserve sharing and all six observed comparisons. |
+| [array_compare_literals.zop](../tests/project/array_compare_literals.zop) | Compiler reachability open | Investigate the complete sequence of mutable literal comparisons. |
+| [dimension_write_temporary.zop](../tests/project/dimension_write_temporary.zop) | Compiler reachability open | Investigate a writable dimension fetch immediately after a local is copied into a writable temporary. |
+| [shared_array_fanout.zop](../tests/project/shared_array_fanout.zop) | Compiler reachability open | Investigate a direct `COUNT` of the deep shared literal whose result feeds `ECHO`. |
+| [standalone_branches.zop](../tests/project/standalone_branches.zop) | Compiler reachability open | Investigate the combination of skipped addition and unreachable echo. |
+
+The audit records the [PHP replacement trials](handwritten-opcode-audit.md#php-replacement-candidates-for-the-14-compiler-witnessed-fixtures) and the [four open combinations](handwritten-opcode-audit.md#four-combinations-remain-open).
+
+## Original audit
+
+The following tables give the per-file evidence for the milestone 4A audit at commit `a87705e`. Retired listings appear by basename and remain readable with `git show a87705e:tests/project/<basename>.zop`. A finding of **Operation**, **Setup** or **Both** identifies a compiler-impossible pattern in the tested instruction sequence, its surrounding construction, or both. **Witness** means compiled PHP reproduced the relevant pattern. **Open** means the exact combination remains unresolved. The inventory allows ordinary differences in temporary numbering, paths and line numbers. [Audit findings](handwritten-opcode-audit.md) · [Retired fixtures](handwritten-operation-replacements.md#retired-execution-fixtures)
 
 The **exclusive steps** column counts structured spec instructions exercised by this fixture alone in the audited manifest, across both compiler profiles and all inputs. Distinct observable cases can share every step. A dash marks a codec-only listing. [Coverage procedure](differential-testing.md#spec-coverage)
 
@@ -24,7 +59,7 @@ The **exclusive steps** column counts structured spec instructions exercised by 
 | `foreach_seeded_cursor.zop` | Setup | The shared nonempty immutable literal starts with an exhausted cursor. A mutable cursor with the same position can be produced. | [zend_compile.c L10889](../../php-src/Zend/zend_compile.c#L10889) · [zend_hash.c L294](../../php-src/Zend/zend_hash.c#L294) · [zend_persist.c L274](../../php-src/ext/opcache/zend_persist.c#L274) · [array.c L995](../../php-src/ext/standard/array.c#L995) | 0 |
 | [hidden_magic_method.zop](../tests/project/hidden_magic_method.zop) | Witness | Both compiler profiles emitted the dormant class and its private __wakeup method from a conditional declaration. | [zend_compile.c L9321](../../php-src/Zend/zend_compile.c#L9321) | 1 |
 | `literal_copy_cursor_immutable.zop` | Setup | An immutable mixed literal starts beyond its last live bucket. OPcache resets its cursor during persistence. | [zend_compile.c L10889](../../php-src/Zend/zend_compile.c#L10889) · [zend_hash.c L294](../../php-src/Zend/zend_hash.c#L294) · [zend_persist.c L274](../../php-src/ext/opcache/zend_persist.c#L274) · [array.c L995](../../php-src/ext/standard/array.c#L995) | 0 |
-| [literal_copy_cursor_mutable.zop](../tests/project/literal_copy_cursor_mutable.zop) | Witness | Ordinary compilation reproduced the holey mutable literal, exhausted cursor and loop. A PHP prelude advanced the cursor and preserved the table through a stdClass and an array constant. | [Prepared PHP and retention decision](handwritten-opcode-audit.md#mutable-cursor-fixture-for-later-review) · [Array conversion](../../php-src/Zend/zend_hash.c#L3573) · [Constant substitution](../../php-src/Zend/zend_compile.c#L1695) | 0 |
+| [literal_copy_cursor_mutable.zop](../tests/project/literal_copy_cursor_mutable.zop) | Witness | Ordinary compilation reproduced the holey mutable literal, exhausted cursor and loop. A PHP prelude advanced the cursor and preserved the table through a stdClass and an array constant. | [Prepared PHP and retention decision](handwritten-opcode-audit.md#retained-mutable-cursor-fixture) · [Array conversion](../../php-src/Zend/zend_hash.c#L3573) · [Constant substitution](../../php-src/Zend/zend_compile.c#L1695) | 0 |
 
 ## Array values and operations
 
@@ -182,7 +217,7 @@ The **exclusive steps** column counts structured spec instructions exercised by 
 
 ## Structural rejection fixtures
 
-Keep all 37 listings as `.zop` fixtures. Each supplies malformed opcode input, has one malformed manifest row and pins the native loader diagnostic. The runners check rejection before execution. [Native loader test](extension-testing.md)
+Keep all 37 listings under retention reason 2 (loader tests). Each supplies malformed opcode input, has one malformed manifest row and pins the native loader diagnostic. The runners check rejection before execution. [Native loader test](extension-testing.md)
 
 | Listing | Structural check | Expected diagnostic |
 | --- | --- | --- |
