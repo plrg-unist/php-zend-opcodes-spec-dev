@@ -144,7 +144,7 @@ A trial spec applied all three simplifications together. All 682 registered PHP-
 
 ### Reproducing the raw array-key fixture
 
-The retained array-union fixture uses a real array containing a string key `"1"` alongside integer key `1`. PHP's `compact` can create the string key. To reproduce the ordinary compiler export, put the following PHP statements in an `auto_prepend_file`. The object preserves the left array's next append index when it becomes a compile-time constant. [Exported listing](../tests/project/array_operator_raw_keys.zop) · [Compiler profiles](fixture-compilation.md)
+The retained array-union fixture uses a real array containing a string key `"1"` alongside integer key `1`. PHP's `compact` can create the string key. To reproduce the ordinary compiler export, put the following PHP statements in an `auto_prepend_file`. The object properties preserve the left array’s next append index and the comparison array’s exhausted cursor when the compiler reads the constants. [Exported listing](../tests/project/array_operator_raw_keys.zop) · [Compiler profiles](fixture-compilation.md)
 
 ```php
 <?php
@@ -158,9 +158,16 @@ const RAW_LEFT = ((array) BOX)['left'];
 ${'1'} = 'ignored';
 define('RAW_RIGHT', [1 => 'integer'] + compact('1'));
 define('RAW_RESULT', [null] + $text + [1 => 'integer']);
+
+$comparison = [1 => 'text'];
+$comparison[4] = true;
+unset($comparison[4]);
+next($comparison);
+define('COMPARISON_BOX', (object) ['past' => $comparison]);
+const COMPARISON_PAST = ((array) COMPARISON_BOX)['past'];
 ```
 
-Run the following main file through the ordinary exporter with that prepend file. The first output line is `13X`. Unsetting `'1'` removes the integer bucket and leaves the raw string bucket. Adding that bucket changes the server array and prints `0`.
+Execute the following main file through the ordinary exporter with that prepend file so PHP runs the preparation before compiling main. The first output line is `13X`. Unsetting `'1'` removes the integer bucket and leaves the raw string bucket. Adding that bucket changes the server array and prints `0`. The last two lines are `1111` for the integer and raw string keys, and `11` for equal entries with different append indices and cursor positions.
 
 ```php
 <?php
@@ -173,6 +180,13 @@ echo $joined[7], "\n";
 unset($joined[0], $joined['1'], $joined[7]);
 $server = $_SERVER;
 echo (int) ($server === $server + $joined), "\n";
+
+$integer = [1 => 'text'];
+$raw = RAW_LEFT;
+unset($raw[0]);
+echo $integer != $raw, $integer !== $raw, $integer <=> $raw, $raw <=> $integer, "\n";
+$history = COMPARISON_PAST;
+echo $integer === $history, $integer == $history, "\n";
 ```
 
 ## What the coverage establishes

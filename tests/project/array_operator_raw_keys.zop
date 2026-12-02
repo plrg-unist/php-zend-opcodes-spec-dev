@@ -1,11 +1,11 @@
 zend-opcodes
 main
 body - {
-  lines 1 11
-  frame 11 cache 0
-  locals 2 ["joined", "server"]
-  size 22 literals 13 children 0
-  lit[0] = array(0 => null, "1" => "text"; next=7)
+  lines 1 18
+  frame 20 cache 0
+  locals 5 ["joined", "server", "integer", "raw", "history"]
+  size 40 literals 19 children 0
+  lit[0] = array#0(0 => null, "1" => "text"; next=7)
   lit[1] = array(1 => "integer", "1" => "ignored")
   lit[2] = array(0 => null, "1" => "text", 1 => "integer")
   lit[3] = "X"
@@ -17,29 +17,53 @@ body - {
   lit[9] = int(7)
   lit[10] = "_SERVER"
   lit[11] = "\x0a"
-  lit[12] = int(1)
+  lit[12] = array(1 => "text")
+  lit[13] = array-ref(0)
+  lit[14] = int(0)
+  lit[15] = "\x0a"
+  lit[16] = array(1 => "text"; next=5; cursor=1)
+  lit[17] = "\x0a"
+  lit[18] = int(1)
   code
     0: ASSIGN CV0, lit[0] | line=2
     1: ASSIGN_OP CV0, lit[1] | line=3 ext=1
-    2: T4 = IS_IDENTICAL CV0, lit[2] | line=4
-    3: ECHO T4 | line=4
-    4: T5 = COUNT CV0 | line=4
-    5: ECHO T5 | line=4
+    2: T7 = IS_IDENTICAL CV0, lit[2] | line=4
+    3: ECHO T7 | line=4
+    4: T8 = COUNT CV0 | line=4
+    5: ECHO T8 | line=4
     6: ASSIGN_DIM CV0 | line=5
     7: OP_DATA lit[3] | line=5
-    8: T7 = FETCH_DIM_R CV0, lit[4] | line=6
-    9: ECHO T7 | line=6
+    8: T10 = FETCH_DIM_R CV0, lit[4] | line=6
+    9: ECHO T10 | line=6
     10: ECHO lit[5] | line=6
     11: UNSET_DIM CV0, lit[6] | line=8
     12: UNSET_DIM CV0, lit[7] | line=8 numeric-string-key
     13: UNSET_DIM CV0, lit[9] | line=8
-    14: T8 = FETCH_R lit[10] | line=9 ext=2
-    15: ASSIGN CV1, T8 | line=9
-    16: T10 = ADD CV1, CV0 | line=10
-    17: T11 = IS_IDENTICAL CV1, T10 | line=10
-    18: T12 = CAST T11 | line=10 ext=4
-    19: ECHO T12 | line=10
+    14: T11 = FETCH_R lit[10] | line=9 ext=2
+    15: ASSIGN CV1, T11 | line=9
+    16: T13 = ADD CV1, CV0 | line=10
+    17: T14 = IS_IDENTICAL CV1, T13 | line=10
+    18: T15 = CAST T14 | line=10 ext=4
+    19: ECHO T15 | line=10
     20: ECHO lit[11] | line=10
-    21: RETURN lit[12] | line=11 ext=4294967295
+    21: ASSIGN CV2, lit[12] | line=12
+    22: ASSIGN CV3, lit[13] | line=13
+    23: UNSET_DIM CV3, lit[14] | line=14
+    24: T18 = IS_NOT_EQUAL CV2, CV3 | line=15
+    25: ECHO T18 | line=15
+    26: T19 = IS_NOT_IDENTICAL CV2, CV3 | line=15
+    27: ECHO T19 | line=15
+    28: T20 = SPACESHIP CV2, CV3 | line=15
+    29: ECHO T20 | line=15
+    30: T21 = SPACESHIP CV3, CV2 | line=15
+    31: ECHO T21 | line=15
+    32: ECHO lit[15] | line=15
+    33: ASSIGN CV4, lit[16] | line=16
+    34: T23 = IS_IDENTICAL CV2, CV4 | line=17
+    35: ECHO T23 | line=17
+    36: T24 = IS_EQUAL CV2, CV4 | line=17
+    37: ECHO T24 | line=17
+    38: ECHO lit[17] | line=17
+    39: RETURN lit[18] | line=18 ext=4294967295
 }
 end

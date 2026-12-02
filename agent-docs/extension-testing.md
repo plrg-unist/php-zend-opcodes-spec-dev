@@ -21,7 +21,7 @@ For each fixture, run the ordinary and default-optimized profiles. Each fixture/
 
 Require successful printing and loading, byte-for-byte equality of A and B, identical stdout and stderr bytes on their respective streams, and equal exit status. Report the fixture, profile and failed comparison and return a failing status on a mismatch. Canonical listings use body-local indices and stable declaration order. Preserve instruction and literal-pool order.
 
-For a fixture designed to observe a scalar or array return value, an ordinary PHP wrapper can `require` either entry and write `serialize($result)` to a separate result file. A top-level `return` value is discarded by the ordinary CLI. [CLI execution](../../php-src/main/main.c#L2666)
+To observe a PHP source fixture’s return value, a wrapper can `require` the source and write `serialize($result)` to a separate file. The native extension loads a `.zop` listing as the primary script, whose return value the ordinary CLI discards. [Native compile hook](../ext/zend_opcodes.c#L83) · [CLI execution](../../php-src/main/main.c#L2666)
 
 A round trip can pass if both sides omit the same information. Conversely, two programs can give the same result for an input while differing on an unexecuted branch. Give branching fixtures inputs that exercise each relevant path. In a source-side check on both profiles, two PHP programs printed `done`, wrote nothing to stderr and exited `0`. Their separately captured return arrays distinguished `['answer' => 41]` from `['answer' => 42]`.
 
