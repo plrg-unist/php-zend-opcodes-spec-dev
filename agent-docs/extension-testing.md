@@ -10,6 +10,8 @@ The executable Python script recursively discovers every `.php`, `.phpt` and `.z
 
 Use standalone PHP source or the bytes of a PHPT's `--FILE--` section. The driver sets `ZEND_OPCODES_TEST_PROFILE` when exporting source. The extension then supplies `/test.php` for both the compiler filename and CLI invocation path. Loading a listing supplies the same names. Each process reads its own temporary input file. For simple `TEST`/`FILE`/`EXPECT` PHPTs, check the reference against the bundled expectation. Mixed-stream PHPT expectations and additional sections need the upstream runner. Standalone fixtures can exercise both streams and nonzero status. [Local corpus](test-corpus.md)
 
+An optional `<fixture>.out` file gives the exact stdout bytes, with empty stderr and exit status zero. The native and Cargo suites use this check for both PHP sources and opcode listings. [Binary output example](../tests/project/addition_after_echo.php) · [Expected bytes](../tests/project/addition_after_echo.php.out)
+
 ## Two checks per PHP fixture
 
 For each fixture, run the ordinary and default-optimized profiles. Each fixture/profile pair needs two fresh PHP processes. The runner sets `ZEND_OPCODES_TEST_PROFILE` in each child so a fixture can check a profile-specific expectation independently of PHP's configuration. Keep both opcode listings in temporary files so program stdout and stderr can be compared independently. [Compiler profiles](fixture-compilation.md)
@@ -27,6 +29,6 @@ A round trip can pass if both sides omit the same information. Conversely, two p
 
 Load a `.zop` fixture directly, then reload its canonical printout. Compare the two printouts, stdout, stderr and exit status. The input may use any whitespace the loader accepts.
 
-Use a companion file when a listing needs an independent expectation. For a successful program, `name.zop.out` gives its exact stdout bytes, with empty stderr and exit status zero. For an intentionally invalid program, `name.zop.error` gives a diagnostic excerpt expected on stderr. Run these listings with `php -l` so the program body cannot execute. Require a failing exit, the CLI's `Errors parsing <path>` line on stdout, and no emitted listing. Each listing accepts at most one companion. [Hand-written listing](../tests/project/handwritten.zop) · [Rejection fixtures](../tests/project/invalid)
+For an intentionally invalid listing, `name.zop.error` gives a diagnostic excerpt expected on stderr. Run these listings with `php -l` so the program body cannot execute. Require a failing exit, the CLI's `Errors parsing <path>` line on stdout, and no emitted listing. Each listing accepts at most one companion. [Rejection fixtures](../tests/project/invalid)
 
 The execution comparison covers runtime effects. Compiler-only diagnostics (such as a deprecation during parsing) occur in the source process. A fixture that reads its own file bytes also needs special treatment because the second process reads a listing at that path.

@@ -982,8 +982,8 @@ fn execution_checks_constant_expression_flags_and_child_roles() {
 
 #[test]
 fn execution_rejects_attribute_tables_as_value_operands() {
-    let listing = include_str!("../tests/project/handwritten.zop").replace(
-        "int(41)",
+    let listing = BYTES_AND_LITERAL.replace(
+        "int(-7)",
         "attributes {\nattribute \"Example\" 0 1 0 0 none\n}",
     );
     let mut arena = Arena::new();

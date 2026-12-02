@@ -130,7 +130,7 @@ def compare(label: str, expected: bytes, actual: bytes) -> None:
 
 def check_expected(fixture: Path, result: Execution, expected: bytes | None) -> None:
     stdout = fixture.with_name(f"{fixture.name}.out")
-    if fixture.suffix == ".zop" and stdout.is_file():
+    if stdout.is_file():
         compare("stdout", stdout.read_bytes(), result.stdout)
         compare("stderr", b"", result.stderr)
         if result.status != 0:

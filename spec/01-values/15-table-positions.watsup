@@ -37,11 +37,10 @@ def $compact_pointer(arrayLayout, runtimeEntry*, n) = n_at
 def $compact_pointer(_, _, n) = n -- otherwise
 
 dec $literal_pointer(arrayLayout, runtimeEntry*, literalCursor?) : nat?
-def $literal_pointer(_, _, eps) = eps
-def $literal_pointer(_, _, ORDINAL_CURSOR 0) = eps
 def $literal_pointer(arrayLayout, runtimeEntry*, ORDINAL_CURSOR n) = $bucket_at(arrayLayout, runtimeEntry*, n)
   -- if $(n > 0)
 def $literal_pointer(_, _, PHYSICAL_CURSOR n) = n
+def $literal_pointer(_, _, _) = eps -- otherwise
 
 dec $iterator_next(slotValue, nat) : (nat, runtimeEntry)?
 def $iterator_next(ARRAY_VALUE _ runtimeEntry* arrayIndex? _, n) = ($(n_pos + 1), runtimeEntry*[n_at])

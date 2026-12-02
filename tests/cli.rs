@@ -1,9 +1,31 @@
 use std::{io, path::Path, process::Command};
 
+const VALID_LISTING: &str = "tests/project/array_operator_raw_keys.zop";
+
+fn compile_listing(source: &Path, listing: &Path) -> io::Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let php = std::env::var_os("ZEND_SPEC_PHP")
+        .unwrap_or_else(|| root.join("../php-src/sapi/cli/php").into_os_string());
+    let extension = root.join("ext/modules/zend_opcodes.so");
+    let export = Command::new(php)
+        .args(["-n", "-d", "opcache.enable=0", "-d"])
+        .arg(format!("extension={}", extension.display()))
+        .arg("-d")
+        .arg(format!("zend_opcodes.output={}", listing.display()))
+        .arg("-l")
+        .arg(source)
+        .output()?;
+    assert!(export.status.success(), "{export:?}");
+    Ok(())
+}
+
 #[test]
 fn fetch_constant_prints_the_cli_value() -> io::Result<()> {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/project/installation_php_binary.zop");
+    let dir = tempfile::tempdir()?;
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/project/installation_php_binary.php");
+    let path = dir.path().join("installation_php_binary.zop");
+    compile_listing(&source, &path)?;
     for (json, expected) in [
         (r#""--json""#, b"--json".as_slice()),
         (r#""--help""#, b"--help"),
@@ -25,7 +47,7 @@ fn fetch_constant_prints_the_cli_value() -> io::Result<()> {
 
 #[test]
 fn json_reports_invalid_arguments() -> io::Result<()> {
-    let listing = "tests/project/handwritten.zop";
+    let listing = VALID_LISTING;
     for args in [
         &["--unknown", "--json", listing][..],
         &["--input", "--", "--unknown", "--json", listing],
@@ -77,7 +99,7 @@ fn json_reports_invalid_arguments() -> io::Result<()> {
 fn invalid_runtime_constants_fail_before_program_execution() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let table = dir.path().join("inputs.json");
-    let listing = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/project/handwritten.zop");
+    let listing = Path::new(env!("CARGO_MANIFEST_DIR")).join(VALID_LISTING);
     for (contents, overrides) in [
         (r#"{"TrUe":false}"#, &[][..]),
         (r#"{"A":1,"A":2}"#, &[]),
@@ -138,7 +160,7 @@ fn runtime_inputs_file_requires_named_fields_and_a_bounded_size() -> io::Result<
         let output = Command::new(env!("CARGO_BIN_EXE_zend-opcodes"))
             .args(["--json", "--inputs"])
             .arg(&file)
-            .arg("tests/project/handwritten.zop")
+            .arg(VALID_LISTING)
             .output()?;
         assert!(
             output.status.success() && output.stderr.is_empty(),
@@ -164,19 +186,8 @@ fn opline_size_comes_from_the_input_file_and_accepts_overrides() -> io::Result<(
     )?;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let fixtures = root.join("tests/project");
-    let php = std::env::var_os("ZEND_SPEC_PHP")
-        .unwrap_or_else(|| root.join("../php-src/sapi/cli/php").into_os_string());
     let listing = dir.path().join("string_match.zop");
-    let extension = root.join("ext/modules/zend_opcodes.so");
-    let export = Command::new(php)
-        .args(["-n", "-d", "opcache.enable=0", "-d"])
-        .arg(format!("extension={}", extension.display()))
-        .arg("-d")
-        .arg(format!("zend_opcodes.output={}", listing.display()))
-        .arg("-l")
-        .arg(fixtures.join("string_match.php"))
-        .output()?;
-    assert!(export.status.success(), "{export:?}");
+    compile_listing(&fixtures.join("string_match.php"), &listing)?;
 
     for (overrides, expected) in [
         (&[][..], "malformed"),
@@ -206,8 +217,9 @@ fn opline_size_comes_from_the_input_file_and_accepts_overrides() -> io::Result<(
     }
 
     let lookup = dir.path().join("lookup.zop");
-    let template = std::fs::read_to_string(fixtures.join("installation_php_binary.zop"))?;
-    std::fs::write(&lookup, template.replace("PHP_BINARY", "opline_size_bytes"))?;
+    let lookup_source = dir.path().join("lookup.php");
+    std::fs::write(&lookup_source, "<?php echo opline_size_bytes;")?;
+    compile_listing(&lookup_source, &lookup)?;
     let output = Command::new(env!("CARGO_BIN_EXE_zend-opcodes"))
         .arg("--inputs")
         .arg(&file)
@@ -248,11 +260,7 @@ fn usage_errors_go_to_stderr() -> io::Result<()> {
         (&[""], "<FILE.zop>"),
         (&["--input"], "--input"),
         (
-            &[
-                "--php-binary",
-                "/example/php",
-                "tests/project/handwritten.zop",
-            ],
+            &["--php-binary", "/example/php", VALID_LISTING],
             "unexpected argument '--php-binary'",
         ),
         (&["--unknown", "--inputs", "--json"], "--unknown"),
