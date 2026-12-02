@@ -460,23 +460,11 @@ def $run(frame) = $resume($release_inputs(transition, opcode, operand_r, operand
   -- if OPLINE opcode operand_r operand_a operand_b n extension? _ _ _ smartbranch? _ = frame.CODE[frame.PC]
   -- if transition = $checked_step(frame[.PC = $(frame.PC + 1)][.LINE = n], opcode, operand_r, operand_a, operand_b, extension?, smartbranch?)
 
-;; Conditional and anonymous classes have a NUL in their table key. Loading
-;; members can already emit diagnostics before the declaration opline runs.
-dec $dormant_class(classDecl) : bool
-def $dormant_class(CLASS (CLASSHEADER bytes_key _ classLink _ _ _ bytes_parent? _)
-                      eps eps eps (TRAITS eps eps eps) eps eps eps)
-  = (0 <- bytes_key) /\ ((classLink = UNLINKED) \/ (bytes_parent? = eps))
-def $dormant_class(_) = false
-  -- otherwise
-
 dec $execute(unit, bytes, bytes, predefinedConstants) : outcome
-def $execute(UNIT bytes_file n_halt? bytes_auto* (BODY (BODYDECL _ n_flags _ _ _ _ _) (FRAME n _ bytes_cv* _) poolentry* tryregion* _ _ instruction*) namedBody* classDecl*, _, bytes_script, predefinedConstants)
+def $execute(UNIT bytes_file n_halt? bytes_auto* (BODY (BODYDECL _ n_flags _ _ _ _ _) (FRAME n _ bytes_cv* _) poolentry* tryregion* _ _ instruction*) namedBody* _, _, bytes_script, predefinedConstants)
   = $run($start_symbols({ CODE instruction*, POOL poolentry*, PC 0, SLOTS (($owned(slotValue))* ++ [$owned(NULL)]), NEXTARRAY 0, BORROWED eps,
            CELLS eps, ITERATORS eps, FILE bytes_file, SCRIPT bytes_script, LINE 0, NAMES bytes_cv*,
            SYMBOLS ARRAY_VALUE SYMBOL_TABLE eps (STORAGE (-9223372036854775808) (MIXED 64 eps) false) eps, MISSING $(|slotValue*|),
            PREDEFINED predefinedConstants, CONSTANTS $initial_constants(bytes_file, n_halt?), CACHE eps, STRICT $(n_flags >= 2147483648), TRIES tryregion*, STDOUT eps,
            FUNCTIONS namedBody*, BODYKEY eps, FUNCNAME eps, ARGC 0, EXTRAARGS eps, PENDING eps, CALLERS eps }, bytes_auto*))
-  -- if ~(false <- ($dormant_class(classDecl))*)
   -- if slotValue* = $empty_slots($(|bytes_cv*| + n))
-def $execute(_, _, _, _) = UNSUPPORTED eps eps
-  -- otherwise
